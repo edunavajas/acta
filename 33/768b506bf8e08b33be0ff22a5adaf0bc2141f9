@@ -1,0 +1,22 @@
+apps/desktop/src/features/chat/Chat.test.tsx
+  h_6241add5026f5b 48-102
+apps/desktop/src/features/chat/ChatContainer.tsx
+  h_6241add5026f5b 5,26-29,39-43,45-48,51-53,55,59-93,95-96,98-100,102,126,128-132,134-136,146,202
+apps/desktop/src/features/chat/ChatTools.tsx
+  h_6241add5026f5b 1-95
+apps/desktop/src/features/chat/ChatView.tsx
+  h_6241add5026f5b 2,41-42,100,246
+apps/desktop/src/styles/chat.css
+  h_6241add5026f5b 135-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "33768b506bf8e08b33be0ff22a5adaf0bc2141f9",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
