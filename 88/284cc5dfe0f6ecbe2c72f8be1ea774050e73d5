@@ -1,0 +1,21 @@
+crates/acta-core/src/api/mod.rs
+  s_4857eacc212655::t_f65b9bddf9ccbc 22
+crates/acta-core/src/settings/mod.rs
+  s_4857eacc212655::t_48abb2049d6569 32-51,191,433-447
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "88284cc5dfe0f6ecbe2c72f8be1ea774050e73d5",
+  "prompts": {},
+  "sessions": {
+    "s_4857eacc212655": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc46023d4ffeBqQaTiG9xm8mKu",
+        "model": "glm-5.3"
+      },
+      "human_author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}

@@ -1,0 +1,77 @@
+crates/acta-core/src/api/mod.rs
+  s_4857eacc212655::t_f65b9bddf9ccbc 22
+crates/acta-core/src/settings/mod.rs
+  s_4857eacc212655::t_48abb2049d6569 32-51,191,433-447
+README.md
+  s_4857eacc212655::t_3676ddd7d42a5a 64
+apps/desktop/src-tauri/Cargo.toml
+  s_4857eacc212655::t_dc2c25cf96ca0a 40
+apps/desktop/src-tauri/src/app.rs
+  s_4857eacc212655::t_8fe0932a43c57b 73-74,161,1263,1267-1281
+apps/desktop/src-tauri/src/commands.rs
+  s_4857eacc212655::t_00839bca153a8c 115-124
+apps/desktop/src-tauri/src/lib.rs
+  s_4857eacc212655::t_2719354185a492 31,205-206,332-333
+apps/desktop/src-tauri/src/updates.rs
+  s_4857eacc212655::t_53600e5254e762 1-300
+apps/desktop/src-tauri/tests/core.rs
+  s_4857eacc212655::t_45e6ff3a057270 666-673
+apps/desktop/src/api/api.test.ts
+  s_4857eacc212655::t_d8dcd46841bc72 97-116
+apps/desktop/src/api/contract.ts
+  s_4857eacc212655::t_f0c3ade104e54a 57-58,112,131,254-257
+apps/desktop/src/api/demo.ts
+  s_4857eacc212655::t_9e388a4b5ab11b 348
+apps/desktop/src/api/mock.ts
+  s_4857eacc212655::t_15ef4e42fe5b1c 56-57,226,390,872-894
+apps/desktop/src/api/tauri.ts
+  s_4857eacc212655::t_882f59ba10522a 98-99
+apps/desktop/src/api/types.ts
+  s_4857eacc212655::t_a636afa440fd5c 856-861,876-893
+apps/desktop/src/app/Sidebar.tsx
+  s_4857eacc212655::t_28e33811c66fbd 2-4,132-144,146-171,202-214
+apps/desktop/src/features/captures/Captures.test.tsx
+  s_4857eacc212655::t_0510c424de6373 95
+apps/desktop/src/features/settings/AboutSection.tsx
+  s_4857eacc212655::t_4ff79fc240b79d 1-2,4-45,60-78
+apps/desktop/src/features/settings/Settings.test.tsx
+  s_4857eacc212655::t_e7545d9b71cb8b 405-418
+apps/desktop/src/features/settings/SettingsContainer.tsx
+  s_4857eacc212655::t_88511f1a0dee0b 266-274
+apps/desktop/src/features/updates/UpdateNotice.test.tsx
+  s_4857eacc212655::t_a9fcb228b46d43 1-85
+apps/desktop/src/features/updates/UpdateNotice.tsx
+  s_4857eacc212655::t_616c8600959030 1-78
+apps/desktop/src/features/updates/releaseUrl.ts
+  s_4857eacc212655::t_9613ebeda7cbff 1-9
+apps/desktop/src/styles/settings.css
+  s_4857eacc212655::t_cbe338b74926fe 105
+apps/desktop/src/styles/shell.css
+  s_4857eacc212655::t_d3595c544b205c 104-111
+crates/acta-core/src/api/commands.rs
+  s_4857eacc212655::t_d8460585b78d28 61-62,164-165,243-245
+crates/acta-core/src/api/events.rs
+  s_4857eacc212655::t_3f10dea74f1d61 18,42-43
+crates/acta-core/src/lib.rs
+  s_4857eacc212655::t_c13d6485ce0495 34
+crates/acta-core/src/updates/mod.rs
+  s_4857eacc212655::t_26d4f72e74a22e 1-241
+docs/01-arquitectura.md
+  s_4857eacc212655::t_8a9b360f1df4e1 63-64,474,491
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "22e49203bd3f072c127c9511219c3e5c9f244002",
+  "prompts": {},
+  "sessions": {
+    "s_4857eacc212655": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc46023d4ffeBqQaTiG9xm8mKu",
+        "model": "glm-5.3"
+      },
+      "human_author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
