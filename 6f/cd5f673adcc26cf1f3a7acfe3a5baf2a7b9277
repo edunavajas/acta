@@ -1,0 +1,16 @@
+.github/workflows/e2e-win.yml
+  h_6241add5026f5b 46,49-50
+pruebas/loop.py
+  h_6241add5026f5b 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6fcd5f673adcc26cf1f3a7acfe3a5baf2a7b9277",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
