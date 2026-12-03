@@ -1,0 +1,26 @@
+README.md
+  h_6241add5026f5b 170
+apps/desktop/src-tauri/tauri.bundle.windows.conf.json
+  h_6241add5026f5b 1-10
+apps/desktop/src-tauri/tauri.windows.conf.json
+  h_6241add5026f5b 13
+apps/desktop/src/app/main.tsx
+  h_6241add5026f5b 7-9
+crates/acta-llm/src/providers/detect.rs
+  h_6241add5026f5b 39,41-47,85-97,203-222
+crates/acta-mac-bridge/src/audio/mod.rs
+  h_6241add5026f5b 210,216,232
+crates/acta-win-bridge/src/audio/mod.rs
+  h_6241add5026f5b 10,22,26,29-30,73-74,214-252,274,279,284,291-301,310-324,399-407,570-619
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "75b35298c9c94ca7388cb4af80485211ada863ba",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
