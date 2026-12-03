@@ -1,0 +1,16 @@
+sidecars/acta-mac/Sources/ActaMacCore/Runtime/Output.swift
+  h_6241add5026f5b 78-82
+sidecars/acta-mac/Tests/ActaMacCoreTests/RuntimeTests.swift
+  h_6241add5026f5b 216-232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e16743f52117dacf687c493d78451805720f7a0e",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
