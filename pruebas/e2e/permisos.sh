@@ -10,4 +10,10 @@ pon() { # base servicio
 U="$HOME/Library/Application Support/com.apple.TCC/TCC.db"; S="/Library/Application Support/com.apple.TCC/TCC.db"
 for s in kTCCServiceMicrophone kTCCServiceAudioCapture; do pon "$U" $s; pon "$S" $s; done
 for s in kTCCServiceScreenCapture kTCCServiceAccessibility; do pon "$S" $s; done
+P="$HOME/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist"
+mkdir -p "$(dirname "$P")"
+for k in com.edunavajas.acta "$APP/Contents/MacOS/acta-desktop" "$APP/Contents/MacOS/acta-mac"; do
+  defaults write "$P" "$k" -dict kScreenCaptureApprovalLastAlerted -date "2030-01-01 00:00:00 +0000" kScreenCaptureApprovalLastUsed -date "2030-01-01 00:00:00 +0000" kScreenCapturePrivacyHintDate -date "2030-01-01 00:00:00 +0000" kScreenCapturePrivacyHintPolicy -int 315360000 kScreenCaptureAlertableUsageCount -int 1 || true
+done
+sudo killall replayd 2>/dev/null
 sudo killall tccd 2>/dev/null; sleep 2; echo "permisos puestos"

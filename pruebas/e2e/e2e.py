@@ -1,7 +1,8 @@
 """Maneja acta como una persona: graba una reunión sintética y comprueba el resultado."""
 import glob, json, os, re, shutil, sqlite3, subprocess, sys, time
 APP, AX, VUELTA = sys.argv[1], sys.argv[2], sys.argv[3]
-DATOS = os.path.abspath(f"datos-{VUELTA}")
+DATOS = os.path.expanduser("~/Library/Application Support/acta")  # la carpeta de verdad: máquina desechable
+assert os.environ.get("GITHUB_ACTIONS") == "true", "esta prueba borra los datos de acta: solo en GitHub Actions"
 DB = f"{DATOS}/acta.db"
 MODELOS = os.path.expanduser("~/Library/Application Support/acta/models")
 fallos, avisos, n = [], [], 0
@@ -60,20 +61,31 @@ def espera(f, seg, cada=1.0):
 
 
 def abre():
-    subprocess.run(["open", "-n", "-a", APP, "--env", f"ACTA_DATA_DIR={DATOS}"], check=True)
+    subprocess.run(["open", "-n", "-a", APP], check=True)
     return espera(pid, 20)
 
 
 def cierra():
-    p = pid()
-    if p:
-        subprocess.run(["kill", p])
-    espera(lambda: pid() is None, 15)
+    # Como una persona: ⌘Q. Y después no puede haber un informe de fallo nuevo.
+    antes = caidas()
+    subprocess.run(["osascript", "-e", 'tell application id "com.edunavajas.acta" to quit'], capture_output=True, timeout=30)
+    paso(bool(espera(lambda: pid() is None, 20)), "la app se cierra")
+    time.sleep(6)
+    paso(caidas() == antes, "se cierra sin fallar", str(caidas() - antes))
+
+
+def caidas():
+    d = os.path.expanduser("~/Library/Logs/DiagnosticReports")
+    return {f for pat in ("acta*", "Acta*") for f in glob.glob(f"{d}/**/{pat}", recursive=True)}
 
 
 # 1. Primer arranque: crea la base de datos; luego, ajustes fijos.
-shutil.rmtree(DATOS, ignore_errors=True)
-os.makedirs(DATOS)
+os.makedirs(DATOS, exist_ok=True)
+for f in os.listdir(DATOS):  # todo menos los modelos ya descargados
+    if f != "models":
+        q = f"{DATOS}/{f}"
+        shutil.rmtree(q) if os.path.isdir(q) else os.remove(q)
+CAIDAS0 = caidas()
 paso(bool(abre()), "la app arranca")
 paso(bool(espera(lambda: sql("pragma user_version")[0][0] == 8, 30)), "crea la base de datos")
 cierra()
@@ -146,6 +158,8 @@ wavs = {os.path.basename(f): os.path.getsize(f) for f in glob.glob(f"{DATOS}/mee
 paso("mix.wav" in wavs and all(v > 44 for v in wavs.values()), "guarda el audio", f"{round(dur/1000)} s {wavs}")
 paso(not glob.glob(f"{DATOS}/meetings/{mid}/**/*.tmp", recursive=True) and not glob.glob(f"{DATOS}/meetings/{mid}/live/diar*"), "no deja ficheros temporales")
 
+shutil.copytree(f"{DATOS}/meetings/{mid}", f"reunion-{VUELTA}", dirs_exist_ok=True)
+
 # 5. La ficha: pestañas, chat, descargar, borrar.
 pulsa("Reuniones")
 time.sleep(2)
@@ -192,5 +206,7 @@ paso(not err, "sin errores en el registro", " // ".join(err[:4])[:400])
 for l in log.splitlines():
     if " WARN " in l:
         print("   aviso del registro:", re.sub(r"^\S+\s+", "", l)[:200])
+shutil.copytree(f"{DATOS}/logs", f"logs-{VUELTA}", dirs_exist_ok=True)
+paso(caidas() == CAIDAS0, "ningún cierre inesperado en toda la prueba", str(caidas() - CAIDAS0))
 print(json.dumps({"vuelta": VUELTA, "fallos": fallos, "avisos": avisos}, ensure_ascii=False))
 sys.exit(1 if fallos else 0)

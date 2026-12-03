@@ -56,11 +56,20 @@ jobs:
       - name: Vuelta 2 (tiene que dar lo mismo)
         if: always()
         run: python3 pruebas/e2e/e2e.py /Applications/acta.app "$PWD/ax" 2
+      - name: Cierre por señal (apagar el Mac) e informes de fallo
+        if: always()
+        run: |
+          open -n -a /Applications/acta.app; sleep 12
+          pkill -TERM -f MacOS/acta-desktop || true; sleep 12
+          mkdir -p caidas; ls -la ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports || true
+          cp ~/Library/Logs/DiagnosticReports/*cta* /Library/Logs/DiagnosticReports/*cta* caidas/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: e2e-mac
           path: |
             foto-*.png
-            datos-*/logs
+            logs-*
+            reunion-*
+            caidas
             ia.log
