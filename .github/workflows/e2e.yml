@@ -72,4 +72,5 @@ jobs:
             logs-*
             reunion-*
             caidas
+            muestra-*.txt
             ia.log

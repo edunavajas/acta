@@ -68,8 +68,15 @@ def abre():
 def cierra():
     # Como una persona: ⌘Q. Y después no puede haber un informe de fallo nuevo.
     antes = caidas()
-    subprocess.run(["osascript", "-e", 'tell application id "com.edunavajas.acta" to quit'], capture_output=True, timeout=30)
-    paso(bool(espera(lambda: pid() is None, 20)), "la app se cierra")
+    p = pid()
+    t0 = time.time()
+    r = subprocess.run(["osascript", "-e", 'with timeout of 40 seconds\ntell application id "com.edunavajas.acta" to quit\nend timeout'], capture_output=True, text=True)
+    if not paso(bool(espera(lambda: pid() is None, 20)), "la app se cierra", f"{time.time() - t0:.1f} s {r.stderr.strip()}"):
+        foto("no-se-cierra")
+        subprocess.run(["sudo", "sample", p, "3", "-file", f"muestra-{VUELTA}-{int(time.time())}.txt"], capture_output=True)
+        print(dump()[:1500])
+        subprocess.run(["kill", p])
+        espera(lambda: pid() is None, 15)
     time.sleep(6)
     paso(caidas() == antes, "se cierra sin fallar", str(caidas() - antes))
 
