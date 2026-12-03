@@ -73,11 +73,12 @@ case "type":
         usleep(25_000)
     }
     print("escrito")
-case "quit":  // la última orden del primer menú con ⌘Q
+case "quit":  // «Salir» del menú de la app (⌘Q a secas también es «Bloquear pantalla»)
     guard let bar = get(app, "AXMenuBar") else { print("SIN MENU"); exit(2) }
     var q: AXUIElement?
     _ = walk(bar as! AXUIElement, 0) { e, _ in
-        guard str(e, "AXRole") == "AXMenuItem", str(e, "AXMenuItemCmdChar") == "Q" else { return false }
+        guard str(e, "AXRole") == "AXMenuItem", str(e, "AXMenuItemCmdChar") == "Q",
+              str(e, "AXTitle").hasPrefix("Quit") || str(e, "AXTitle").hasPrefix("Salir") else { return false }
         q = e
         return true
     }
