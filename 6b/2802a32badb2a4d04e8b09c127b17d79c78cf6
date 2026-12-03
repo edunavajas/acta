@@ -1,0 +1,51 @@
+.github/workflows/ci.yml
+  s_11792f4c504fa2::t_f7caccf89e6587 45-79
+Cargo.lock
+  s_11792f4c504fa2::t_ae5ede1d10598d 46,52,129-154
+README.en.md
+  s_11792f4c504fa2::t_115b07fe3c7cb9 170-172
+README.md
+  s_11792f4c504fa2::t_685194dbdb63ef 168-170
+apps/desktop/src-tauri/Cargo.toml
+  s_11792f4c504fa2::t_8a749caa7ab12b 48-51,61-64
+apps/desktop/src-tauri/src/instance.rs
+  s_11792f4c504fa2::t_bde10038c2bde8 5,22,31-34
+apps/desktop/src-tauri/src/lib.rs
+  s_11792f4c504fa2::t_1ac41b03d36963 83-85
+apps/desktop/src-tauri/tests/windows_audio.rs
+  s_11792f4c504fa2::t_88fc24f590a241 1-1150
+crates/acta-win-bridge/src/audio/mod.rs
+  s_11792f4c504fa2::t_7aa1fef287774a 1-686
+crates/acta-win-bridge/src/lib.rs
+  s_11792f4c504fa2::t_de0f559c44e399 1-24
+docs/01-arquitectura.md
+  s_11792f4c504fa2::t_f7845b12ac3212 13,44-46,72,74-79,84-89,164
+scripts/guards.sh
+  s_11792f4c504fa2::t_0bf644139c91a1 15,18,21
+sidecars/acta-win/Cargo.toml
+  s_11792f4c504fa2::t_59a2656bed5a46 1-26
+sidecars/acta-win/src/main.rs
+  s_11792f4c504fa2::t_35a13dcbe75332 1-112
+sidecars/acta-win/src/protocol.rs
+  s_11792f4c504fa2::t_475d7a25c154d7 1-499
+sidecars/acta-win/src/resample.rs
+  s_11792f4c504fa2::t_95a0be9e02b81e 1-157
+sidecars/acta-win/src/session.rs
+  s_11792f4c504fa2::t_62d7fd4ffbd223 1-621
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "6b2802a32badb2a4d04e8b09c127b17d79c78cf6",
+  "prompts": {},
+  "sessions": {
+    "s_11792f4c504fa2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23bf0-c654-7de1-ba68-d5a83d3c53f0",
+        "model": "unknown"
+      },
+      "human_author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
