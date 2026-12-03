@@ -1,0 +1,32 @@
+crates/acta-audio/src/processing/captures.rs
+  h_6241add5026f5b 15-24,65-76,121-127
+crates/acta-audio/src/processing/mod.rs
+  h_6241add5026f5b 167
+crates/acta-audio/src/supervisor/actor.rs
+  h_6241add5026f5b 8,27-29,166-167,696,698-703,705-709,737-744,943
+crates/acta-audio/src/supervisor/gate.rs
+  h_6241add5026f5b 8-18,22,24,26-36,40-49,71-74,94-102,112,152,160-162,166,170-172,177-182,185-186,188-190,195-202,206-207,209,212-229,232-237,239,241-247,251-305,316,321-323,327,329-330,334,336-358,364-428,434-435,437-513,530-543,548,566-577,583-584,590-591
+crates/acta-audio/tests/pipeline.rs
+  h_6241add5026f5b 186-194
+crates/acta-audio/tests/supervisor.rs
+  h_6241add5026f5b 197-201,244-251,253-254,273-277,340-344,727-731
+crates/acta-core/src/screen/mod.rs
+  h_6241add5026f5b 75-87,91-97,102-122
+crates/acta-mac-bridge/src/screen/mod.rs
+  h_6241add5026f5b 16-18,107-110,114
+crates/acta-mac-bridge/tests/ports.rs
+  h_6241add5026f5b 130-131
+docs/01-arquitectura.md
+  h_6241add5026f5b 357-367,371
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "fcc8fa7698079ea03b0c3784713c4958f0cf2243",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}

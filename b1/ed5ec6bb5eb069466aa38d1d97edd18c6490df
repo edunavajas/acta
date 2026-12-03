@@ -1,0 +1,42 @@
+apps/desktop/src-tauri/src/app.rs
+  h_6241add5026f5b 133-134
+apps/desktop/src/features/live/LiveLines.test.tsx
+  h_6241add5026f5b 1-59
+apps/desktop/src/features/live/LiveLines.tsx
+  h_6241add5026f5b 6,8-11,21-35,37,40-42,44-48,51-68
+apps/desktop/src/styles/live.css
+  h_6241add5026f5b 19-33,36
+crates/acta-audio/src/live/diarize.rs
+  h_6241add5026f5b 1-856
+crates/acta-audio/src/live/mod.rs
+  h_6241add5026f5b 22-25,28,143-154,165-168,172-174,416-419,424-425,428,431-432,436-438,440-445,448,450,452-458,541-542,544,561-566,744,774-781
+crates/acta-audio/src/processing/language_filter.rs
+  h_6241add5026f5b 20-23,163,172,217-220,224-227,305-315,353,361-377
+crates/acta-audio/src/processing/mod.rs
+  h_6241add5026f5b 248-249,310-312,322-323
+crates/acta-audio/src/supervisor/actor.rs
+  h_6241add5026f5b 383-389,1007,1030-1053
+crates/acta-audio/src/supervisor/mod.rs
+  h_6241add5026f5b 33-34,85-88
+crates/acta-audio/src/vectors_math.rs
+  h_6241add5026f5b 1,8-24,45-51
+crates/acta-audio/tests/support/mod.rs
+  h_6241add5026f5b 492-493
+crates/acta-core/src/api/live.rs
+  h_6241add5026f5b 28-29
+crates/acta-core/src/layout.rs
+  h_6241add5026f5b 138-141
+docs/01-arquitectura.md
+  h_6241add5026f5b 262-272,549
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "b1ed5ec6bb5eb069466aa38d1d97edd18c6490df",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
