@@ -1,0 +1,84 @@
+apps/desktop/src-tauri/tests/core.rs
+  h_6241add5026f5b 491
+apps/desktop/src-tauri/tests/downloads.rs
+  h_6241add5026f5b 75-76
+apps/desktop/src-tauri/tests/wave4.rs
+  h_6241add5026f5b 147
+apps/desktop/src-tauri/tests/wave5.rs
+  h_6241add5026f5b 131
+apps/desktop/src/api/types.ts
+  h_6241add5026f5b 263-270,282-285
+apps/desktop/src/features/settings/PermissionsSection.tsx
+  h_6241add5026f5b 24,102
+apps/desktop/src/features/settings/Settings.test.tsx
+  h_6241add5026f5b 660-662
+apps/desktop/src/features/transcript/Transcript.test.tsx
+  h_6241add5026f5b 51-69
+apps/desktop/src/features/transcript/TranscriptTab.tsx
+  h_6241add5026f5b 3,22-52,63-87,89-90,114,128,135,144-150,155
+apps/desktop/src/styles/detail.css
+  h_6241add5026f5b 65-67,69-72
+crates/acta-audio/src/processing/merge.rs
+  h_6241add5026f5b 248-249,296-297,300,318-380,437-479
+crates/acta-audio/src/processing/mod.rs
+  h_6241add5026f5b 192,439,454,466-468,471-472,474-475,478-480,486,508-509,513-578,684-694,701
+crates/acta-audio/src/processing/mute.rs
+  h_6241add5026f5b 192
+crates/acta-audio/src/supervisor/actor.rs
+  h_6241add5026f5b 17,404-427
+crates/acta-audio/tests/supervisor.rs
+  h_6241add5026f5b 518-538
+crates/acta-core/src/detection/model.rs
+  h_6241add5026f5b 108-110,117,120-124,150-156
+crates/acta-core/src/recording/health.rs
+  h_6241add5026f5b 233-235
+crates/acta-core/src/transcription/model.rs
+  h_6241add5026f5b 89-100,119-124
+crates/acta-core/tests/autostop_health.rs
+  h_6241add5026f5b 434-446
+crates/acta-llm/prompts/speaker_names.system.md
+  h_6241add5026f5b 6-8,10,13,18-20
+crates/acta-llm/src/naming/speakers.rs
+  h_6241add5026f5b 77-78,86-89,93-98,173-174,180-184,193-199,203,328,331-334,350,359-360,364-381
+crates/acta-llm/src/testutil.rs
+  h_6241add5026f5b 185-186
+crates/acta-llm/src/transcript/mod.rs
+  h_6241add5026f5b 226-227
+crates/acta-llm/tests/real_cli.rs
+  h_6241add5026f5b 46-47
+crates/acta-llm/tests/real_local.rs
+  h_6241add5026f5b 65-66
+crates/acta-mac-bridge/src/client/mod.rs
+  h_6241add5026f5b 21,128-153,434-439,633-642
+crates/acta-mac-bridge/src/lib.rs
+  h_6241add5026f5b 16-18
+crates/acta-mac-bridge/src/speakers/mod.rs
+  h_6241add5026f5b 3-4,7,44-49,95-129
+crates/acta-store/migrations/0008_speaker_name_hints.sql
+  h_6241add5026f5b 1-4
+crates/acta-store/src/db/mod.rs
+  h_6241add5026f5b 22
+crates/acta-store/src/meetings/mod.rs
+  h_6241add5026f5b 74-75,87-88,96,601-602,605-606
+crates/acta-store/tests/common/mod.rs
+  h_6241add5026f5b 61-62
+crates/acta-store/tests/schema.rs
+  h_6241add5026f5b 40-55
+docs/01-arquitectura.md
+  h_6241add5026f5b 262,271-274
+sidecars/acta-mac/Sources/ActaMacCore/Speakers/TeamsAccessibility.swift
+  h_6241add5026f5b 204-244,246-247,261-263,265-266,273-284,298-311
+sidecars/acta-mac/Tests/ActaMacCoreTests/TeamsAXTests.swift
+  h_6241add5026f5b 85-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "d76ea939132a48f1788d17fc94ab23d2a010b467",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
