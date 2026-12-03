@@ -1,0 +1,26 @@
+.github/workflows/e2e.yml
+  h_6241add5026f5b 1-66
+pruebas/e2e/ax.swift
+  h_6241add5026f5b 1-78
+pruebas/e2e/e2e.py
+  h_6241add5026f5b 1-196
+pruebas/e2e/ia_falsa.py
+  h_6241add5026f5b 1-68
+pruebas/e2e/modelos.py
+  h_6241add5026f5b 1-18
+pruebas/e2e/permisos.sh
+  h_6241add5026f5b 1-13
+pruebas/e2e/voces.py
+  h_6241add5026f5b 1-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5b5baf02a73baa402c10e260bc87ff9e88ec9151",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
