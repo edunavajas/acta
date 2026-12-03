@@ -1,0 +1,27 @@
+crates/acta-audio/src/recovery/mod.rs
+  s_4356effa0b07b2::t_43015e4284f327 25-77,92-95
+crates/acta-audio/src/supervisor/actor.rs
+  s_4356effa0b07b2::t_564c2a57859144 12,182,203-229,407-414
+crates/acta-audio/src/supervisor/queue.rs
+  s_4356effa0b07b2::t_c1cb73eee8e6af 10-13,15,18-22,29-33,36,41,45-57,109-145,152,154-169,171-173,177-178,187-200
+crates/acta-audio/tests/supervisor.rs
+  s_4356effa0b07b2::t_fa12d33ac03b9d 9,445-512
+crates/acta-audio/tests/writer.rs
+  s_4356effa0b07b2::t_17487f3fb78e45 554-587
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "074947af237db7f21fe63d5d4fc3789fbcc5e220",
+  "prompts": {},
+  "sessions": {
+    "s_4356effa0b07b2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc4d46adcffe5cH60Vl6YsWEzY",
+        "model": "deepseek-v4-flash"
+      },
+      "human_author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
