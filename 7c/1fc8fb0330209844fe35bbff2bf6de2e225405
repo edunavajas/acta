@@ -1,0 +1,16 @@
+.github/workflows/e2e.yml
+  h_6241add5026f5b 75
+pruebas/e2e/e2e.py
+  h_6241add5026f5b 71-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7c1fc8fb0330209844fe35bbff2bf6de2e225405",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
