@@ -1,0 +1,16 @@
+crates/acta-mac-bridge/src/audio/mod.rs
+  h_6241add5026f5b 22,25-26,170-180,183-184,186,189,193-223,227-247,283,290-300,310-311,314-323,459-489
+crates/acta-mac-bridge/tests/audio.rs
+  h_6241add5026f5b 211-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "914a03d9105ac3d717a389ab7b7d489e47e309a1",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
