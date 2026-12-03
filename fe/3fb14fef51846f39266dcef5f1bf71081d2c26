@@ -1,0 +1,22 @@
+crates/acta-audio/src/live/mod.rs
+  h_6241add5026f5b 341-359,543-580
+crates/acta-audio/src/processing/language_filter.rs
+  h_6241add5026f5b 1-373
+crates/acta-audio/src/processing/mod.rs
+  h_6241add5026f5b 23,140-160,247-249,252-284,286,289,296-298,307-391
+crates/acta-audio/tests/pipeline.rs
+  h_6241add5026f5b 424-484
+docs/01-arquitectura.md
+  h_6241add5026f5b 271,317
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "fe3fb14fef51846f39266dcef5f1bf71081d2c26",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}

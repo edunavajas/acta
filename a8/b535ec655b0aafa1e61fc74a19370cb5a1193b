@@ -1,0 +1,14 @@
+.github/workflows/ci.yml
+  h_6241add5026f5b 45-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "a8b535ec655b0aafa1e61fc74a19370cb5a1193b",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
