@@ -1,0 +1,14 @@
+Cargo.lock
+  h_6241add5026f5b 54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "5ea9e6fbe5b928b0d5e626a019a4d6a55ab28ccb",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
