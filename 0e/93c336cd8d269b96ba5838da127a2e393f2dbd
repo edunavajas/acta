@@ -1,0 +1,19 @@
+apps/desktop/src/features/settings/Settings.test.tsx
+  s_11792f4c504fa2::t_f765a03a6cb149 444,447-457,459,462,466-467,473,481,483
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "0e93c336cd8d269b96ba5838da127a2e393f2dbd",
+  "prompts": {},
+  "sessions": {
+    "s_11792f4c504fa2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23bf0-c654-7de1-ba68-d5a83d3c53f0",
+        "model": "unknown"
+      },
+      "human_author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
