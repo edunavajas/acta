@@ -1,0 +1,66 @@
+name: e2e
+
+# Prueba de punta a punta de la app empaquetada, en un Mac desechable con audio
+# virtual, una reunión sintética y una IA falsa. Se lanza a mano antes de publicar.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["prueba/e2e*"]
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Audio virtual
+        run: |
+          brew install ripgrep switchaudio-osx
+          brew install --cask blackhole-2ch blackhole-16ch
+          sudo killall coreaudiod || true
+          sleep 8
+          SwitchAudioSource -a
+          SwitchAudioSource -t output -s "BlackHole 16ch"
+          SwitchAudioSource -t input -s "BlackHole 2ch"
+      - name: Empaquetar como para publicar
+        run: |
+          scripts/guards.sh
+          TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
+          (cd sidecars/acta-mac && swift build -c release --disable-get-task-allow-entitlement)
+          mkdir -p apps/desktop/src-tauri/binaries
+          cp sidecars/acta-mac/.build/release/acta-mac "apps/desktop/src-tauri/binaries/acta-mac-$TRIPLE"
+          chmod +x "apps/desktop/src-tauri/binaries/acta-mac-$TRIPLE"
+          cd apps/desktop && pnpm install --frozen-lockfile
+          pnpm exec tauri build --bundles app --no-sign --features local-embeddings --config src-tauri/tauri.bundle.conf.json
+          cd ../.. && sudo cp -R target/release/bundle/macos/acta.app /Applications/acta.app
+      - name: Preparar
+        run: |
+          swiftc -O pruebas/e2e/ax.swift -o ax
+          python3 pruebas/e2e/voces.py voz
+          bash pruebas/e2e/permisos.sh /Applications/acta.app
+          (python3 pruebas/e2e/ia_falsa.py 18080 > /dev/null 2>&1 &)
+          python3 pruebas/e2e/modelos.py /Applications/acta.app/Contents/MacOS/acta-mac
+      - name: Vuelta 1
+        run: python3 pruebas/e2e/e2e.py /Applications/acta.app "$PWD/ax" 1
+      - name: Vuelta 2 (tiene que dar lo mismo)
+        if: always()
+        run: python3 pruebas/e2e/e2e.py /Applications/acta.app "$PWD/ax" 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-mac
+          path: |
+            foto-*.png
+            datos-*/logs
+            ia.log
