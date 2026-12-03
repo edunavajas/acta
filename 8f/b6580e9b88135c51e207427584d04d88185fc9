@@ -1,0 +1,22 @@
+Cargo.lock
+  h_6241add5026f5b 7,25,39,70,92,111,132,144
+Cargo.toml
+  h_6241add5026f5b 23
+README.md
+  h_6241add5026f5b 168
+apps/desktop/package.json
+  h_6241add5026f5b 5
+apps/desktop/src-tauri/tauri.conf.json
+  h_6241add5026f5b 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8fb6580e9b88135c51e207427584d04d88185fc9",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
