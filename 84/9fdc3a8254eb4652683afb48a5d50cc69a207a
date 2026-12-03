@@ -1,0 +1,21 @@
+crates/acta-llm/src/providers/fallback.rs
+  s_4356effa0b07b2::t_8024327bb33632 1-603
+docs/01-arquitectura.md
+  s_4356effa0b07b2::t_03cf3f39c3f68c 299-303
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "849fdc3a8254eb4652683afb48a5d50cc69a207a",
+  "prompts": {},
+  "sessions": {
+    "s_4356effa0b07b2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc4d46adcffe5cH60Vl6YsWEzY",
+        "model": "deepseek-v4-flash"
+      },
+      "human_author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
