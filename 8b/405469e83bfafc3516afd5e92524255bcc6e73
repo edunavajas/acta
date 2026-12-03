@@ -1,0 +1,19 @@
+apps/desktop/src/features/overlay/Overlay.test.tsx
+  s_4356effa0b07b2::t_65371dd7355497 81-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "8b405469e83bfafc3516afd5e92524255bcc6e73",
+  "prompts": {},
+  "sessions": {
+    "s_4356effa0b07b2": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_dc4d46adcffe5cH60Vl6YsWEzY",
+        "model": "deepseek-v4-flash"
+      },
+      "human_author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
