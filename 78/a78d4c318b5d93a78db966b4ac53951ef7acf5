@@ -1,0 +1,58 @@
+apps/desktop/src-tauri/src/app.rs
+  h_6241add5026f5b 924,927-929,931,939-988,990-997,1001
+apps/desktop/src-tauri/src/commands/providers_ui.rs
+  h_6241add5026f5b 34,37-41
+apps/desktop/src-tauri/src/lib.rs
+  h_6241add5026f5b 334
+apps/desktop/src-tauri/src/native.rs
+  h_6241add5026f5b 191-194
+apps/desktop/src-tauri/tests/wave4.rs
+  h_6241add5026f5b 232,365-367
+apps/desktop/src/api/contract.ts
+  h_6241add5026f5b 63,220-221
+apps/desktop/src/api/live.test.ts
+  h_6241add5026f5b 46
+apps/desktop/src/api/mock.ts
+  h_6241add5026f5b 88-89,360-362,769-772
+apps/desktop/src/api/tauri.ts
+  h_6241add5026f5b 78
+apps/desktop/src/api/types.ts
+  h_6241add5026f5b 765-766
+apps/desktop/src/features/chat/Chat.test.tsx
+  h_6241add5026f5b 310,320-322,414
+apps/desktop/src/features/meetings/Processing.test.tsx
+  h_6241add5026f5b 15,39,43-51,60
+apps/desktop/src/features/onboarding/Onboarding.test.tsx
+  h_6241add5026f5b 105-106
+apps/desktop/src/features/onboarding/steps.tsx
+  h_6241add5026f5b 7,159
+apps/desktop/src/features/providers/fields.tsx
+  h_6241add5026f5b 58-60,76-77,81,85,116-120,125-138,140,145,154-158
+apps/desktop/src/features/settings/ModelsSection.tsx
+  h_6241add5026f5b 12-18,70
+apps/desktop/src/features/settings/ProvidersSection.tsx
+  h_6241add5026f5b 155-170
+apps/desktop/src/features/settings/Settings.test.tsx
+  h_6241add5026f5b 485,488-489,499-533,586-590
+crates/acta-core/src/api/commands.rs
+  h_6241add5026f5b 45,132,227-229,240-252
+crates/acta-llm/src/providers/cli_models.rs
+  h_6241add5026f5b 1-225
+crates/acta-llm/src/providers/mod.rs
+  h_6241add5026f5b 11
+crates/acta-mac-bridge/src/transcription/mod.rs
+  h_6241add5026f5b 31-45,445-453
+docs/01-arquitectura.md
+  h_6241add5026f5b 289,443
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "78a78d4c318b5d93a78db966b4ac53951ef7acf5",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
