@@ -1,0 +1,22 @@
+README.en.md
+  h_6241add5026f5b 88-98
+README.md
+  h_6241add5026f5b 88-98
+apps/desktop/src/features/updates/UpdateNotice.test.tsx
+  h_6241add5026f5b 79-85
+apps/desktop/src/features/updates/UpdateNotice.tsx
+  h_6241add5026f5b 26-41,49,56
+docs/03-instalacion.md
+  h_6241add5026f5b 73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "c44b6aa4ea82458d34d805d91a3339a62adeab6c",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
