@@ -1,0 +1,22 @@
+crates/acta-audio/src/live/diarize.rs
+  h_6241add5026f5b 9,510
+crates/acta-audio/src/live/mod.rs
+  h_6241add5026f5b 374-391,404
+crates/acta-llm/src/providers/cli_models.rs
+  h_6241add5026f5b 191,211
+crates/acta-llm/src/providers/cursor.rs
+  h_6241add5026f5b 173,205,222
+crates/acta-llm/src/providers/opencode.rs
+  h_6241add5026f5b 401,432
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "63b92ac914b5704855ff31aa7005b0634875a9d4",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
