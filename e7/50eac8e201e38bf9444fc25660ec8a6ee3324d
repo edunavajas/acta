@@ -1,0 +1,14 @@
+pruebas/e2e/ax.swift
+  h_6241add5026f5b 76,80-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "e750eac8e201e38bf9444fc25660ec8a6ee3324d",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
