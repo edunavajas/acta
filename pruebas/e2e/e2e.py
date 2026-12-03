@@ -70,8 +70,8 @@ def cierra():
     antes = caidas()
     p = pid()
     t0 = time.time()
-    r = subprocess.run(["osascript", "-e", 'with timeout of 40 seconds\ntell application id "com.edunavajas.acta" to quit\nend timeout'], capture_output=True, text=True)
-    if not paso(bool(espera(lambda: pid() is None, 20)), "la app se cierra", f"{time.time() - t0:.1f} s {r.stderr.strip()}"):
+    r = subprocess.run([AX, "quit", p], capture_output=True, text=True)
+    if not paso(bool(espera(lambda: pid() is None, 20)), "la app se cierra", f"{time.time() - t0:.1f} s {(r.stdout + r.stderr).strip()}"):
         foto("no-se-cierra")
         subprocess.run(["sudo", "sample", p, "3", "-file", f"muestra-{VUELTA}-{int(time.time())}.txt"], capture_output=True)
         print(dump()[:1500])
@@ -203,7 +203,23 @@ for _ in range(3):
     subprocess.run([AX, "dump", pid()], capture_output=True); pulsa("Eliminar reunión", 3)
 paso(not sql("select 1 from meetings where id=?", mid) and not os.path.exists(f"{DATOS}/meetings/{mid}"), "la reunión se borra del todo", duro=False)
 
-# 6. Cierre limpio.
+# 6. Salir en mitad de una grabación: no se puede perder.
+pulsa("Reuniones"); time.sleep(1)
+previas = {x[0] for x in sql("select id from meetings")}
+paso(pulsa("Grabar ahora"), "se graba otra vez")
+m2 = espera(lambda: [x[0] for x in sql("select id from meetings") if x[0] not in previas][0], 25)
+time.sleep(4)
+voz = subprocess.Popen(["afplay", "voz/reunion.wav"])
+time.sleep(18)
+cierra()
+voz.kill()
+paso(bool(abre()), "se vuelve a abrir")
+est = espera(lambda: sql("select status,error from meetings where id=? and status in ('ready','failed')", m2), 400, 2)
+t2 = " ".join(x[0] for x in sql("select text from utterances where meeting_id=? order by idx", m2)).lower() if m2 else ""
+paso(bool(est) and est[0][0] == "ready" and "presupuesto" in t2, "al volver, la grabación está entera", f"{est} «{t2[:90]}»")
+foto("recuperada")
+
+# 7. Cierre limpio.
 cierra()
 time.sleep(3)
 paso(not subprocess.run(["pgrep", "-f", f"{APP}/Contents/MacOS/acta-mac"], capture_output=True).stdout, "no deja procesos sueltos")

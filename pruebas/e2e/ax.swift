@@ -73,6 +73,16 @@ case "type":
         usleep(25_000)
     }
     print("escrito")
+case "quit":  // la última orden del primer menú con ⌘Q
+    guard let bar = get(app, "AXMenuBar") else { print("SIN MENU"); exit(2) }
+    var q: AXUIElement?
+    _ = walk(bar as! AXUIElement, 0) { e, _ in
+        guard str(e, "AXRole") == "AXMenuItem", str(e, "AXMenuItemCmdChar") == "Q" else { return false }
+        q = e
+        return true
+    }
+    guard let e = q else { print("SIN SALIR"); exit(2) }
+    print("menú «\(str(e, "AXTitle"))» \(AXUIElementPerformAction(e, "AXPress" as CFString).rawValue)")
 default:
     exit(64)
 }
