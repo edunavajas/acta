@@ -1,0 +1,26 @@
+apps/desktop/src/features/live/LiveContainer.tsx
+  h_6241add5026f5b 5,69
+apps/desktop/src/features/live/LiveNote.test.tsx
+  h_6241add5026f5b 1-69
+apps/desktop/src/features/live/LiveNote.tsx
+  h_6241add5026f5b 1-81
+apps/desktop/src/features/live/LiveView.tsx
+  h_6241add5026f5b 20-21,27,80-85
+apps/desktop/src/features/meetings/MeetingNote.test.tsx
+  h_6241add5026f5b 35-52
+apps/desktop/src/features/meetings/MeetingNote.tsx
+  h_6241add5026f5b 1,12-20
+apps/desktop/src/styles/live.css
+  h_6241add5026f5b 27-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "581972f08d6a2aa2fdfa6f1c75507350da668aee",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
