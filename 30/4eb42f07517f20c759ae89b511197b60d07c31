@@ -1,0 +1,14 @@
+.github/workflows/swift-tests.yml
+  h_6241add5026f5b 1-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "304eb42f07517f20c759ae89b511197b60d07c31",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
