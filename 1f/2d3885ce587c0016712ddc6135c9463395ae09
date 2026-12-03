@@ -1,0 +1,14 @@
+.github/workflows/e2e-win.yml
+  h_6241add5026f5b 24-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "1f2d3885ce587c0016712ddc6135c9463395ae09",
+  "prompts": {},
+  "humans": {
+    "h_6241add5026f5b": {
+      "author": "Edu Navajas <eduardonco@ext.inditex.com>"
+    }
+  }
+}
