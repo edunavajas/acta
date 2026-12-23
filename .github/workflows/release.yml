@@ -118,6 +118,11 @@ jobs:
           security unlock-keychain -p "$CLAVE" "$LLAVERO"
           security import "$P12" -k "$LLAVERO" -P "$P12_PASSWORD" -T /usr/bin/codesign > /dev/null
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$CLAVE" "$LLAVERO" > /dev/null
+          # macOS 26 solo encuentra la identidad si el llavero está en la lista de búsqueda: con --keychain no basta.
+          # Al borrar el llavero, macOS lo quita también de la lista.
+          LISTA=()
+          while IFS= read -r otro; do LISTA+=("$otro"); done < <(security list-keychains -d user | sed -e 's/^ *"//' -e 's/"$//')
+          security list-keychains -d user -s "$LLAVERO" ${LISTA[@]+"${LISTA[@]}"}
           IDENTIDADES="$(security find-identity -p codesigning "$LLAVERO" | tr '[:upper:]' '[:lower:]')"
           if [[ "$IDENTIDADES" != *"$ACTA_SIGN_SHA1"* ]]; then
             echo "::error::El certificado de los secretos no es el de la huella $ACTA_SIGN_SHA1"
