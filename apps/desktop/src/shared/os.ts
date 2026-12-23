@@ -53,6 +53,7 @@ export const LIMITS: Record<Os, string[]> = {
   linux: [
     "En Wayland ninguna app puede mirar la pantalla por su cuenta: el escritorio te pregunta una vez qué pantalla o ventana compartes. Después acta recuerda tu respuesta.",
     "En Wayland no se ven los títulos de las ventanas. Google Meet y los nombres de Teams solo se reconocen si la accesibilidad del escritorio está activada antes de abrir esas apps.",
+    "Si tu escritorio no tiene bandeja (GNOME sin extensiones), al cerrar la ventana se cierra acta. Minimízala para que siga detectando reuniones.",
     "La pastilla de acta puede salir en las capturas de pantalla completa: Linux no deja excluir una ventana.",
     "Los títulos no se buscan en el calendario: Linux no ofrece uno común a todos los escritorios.",
     "El modelo de IA integrado solo está en macOS. Para no salir del equipo, usa Ollama o LM Studio.",

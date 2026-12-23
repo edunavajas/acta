@@ -78,7 +78,7 @@ async function linux(binary, env, log) {
     stdio: ["ignore", log, log],
   });
   const request = async (method, path, body) => {
-    const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, body: body && JSON.stringify(body) });
+    const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(path === "/session" ? 90_000 : 280_000) });
     const { value } = await r.json();
     if (value?.error) throw new Error(`${value.error}: ${value.message}`);
     return value;

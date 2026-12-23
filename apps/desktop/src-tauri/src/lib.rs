@@ -203,8 +203,12 @@ pub fn run() {
                 overlay::place(&w, &layout.root().join("overlay-positions.json"));
             }
             glass::install(&handle);
-            if let Err(e) = tray::install(&handle) {
-                tracing::error!("no se pudo crear el icono de la barra de menús: {e}");
+            // En Linux la biblioteca de la bandeja puede no estar, y entonces la
+            // dependencia entra en pánico: acta funciona igual sin icono.
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tray::install(&handle))) {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => tracing::error!("no se pudo crear el icono de la barra de menús: {e}"),
+                Err(_) => tracing::error!("falta la biblioteca de la bandeja (libayatana-appindicator3): acta sigue sin icono"),
             }
             forward_events(handle.clone(), core.clone());
             // Aviso de versión nueva: a los 30 s y luego cada 24 h (nunca mientras grabas).
@@ -271,6 +275,20 @@ pub fn run() {
             if window.label() == "main"
                 && let WindowEvent::CloseRequested { api, .. } = event
             {
+                // Escritorio sin bandeja (GNOME de serie): oculta no habría forma de
+                // volver a ella. Grabando se minimiza; si no, acta se cierra.
+                #[cfg(target_os = "linux")]
+                if !tray::has_host() {
+                    let state = window.try_state::<Core>().map(|c| c.inner().clone());
+                    let busy = state.is_some_and(|c| tauri::async_runtime::block_on(c.session_get_state()).is_ok_and(|s| tray::keeps_open(&s.state)));
+                    if busy {
+                        api.prevent_close();
+                        let _ = window.minimize();
+                    } else {
+                        window.app_handle().exit(0);
+                    }
+                    return;
+                }
                 api.prevent_close();
                 let _ = window.hide();
             }

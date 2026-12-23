@@ -54,6 +54,24 @@ pub fn session_items(state: &SessionState, elapsed_ms: u64) -> Vec<TrayItem> {
     }
 }
 
+/// Sesión que no se puede dejar a medias al cerrar la ventana.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn keeps_open(state: &SessionState) -> bool {
+    !matches!(state, SessionState::Idle | SessionState::Ready { .. } | SessionState::Failed { .. } | SessionState::Detected { .. })
+}
+
+/// ¿Hay quien enseñe el icono? GNOME de serie no tiene bandeja.
+#[cfg(target_os = "linux")]
+pub fn has_host() -> bool {
+    use zbus::blocking::{Connection, fdo::DBusProxy};
+    let ask = || {
+        let connection = Connection::session().ok()?;
+        let name = zbus::names::BusName::try_from("org.kde.StatusNotifierWatcher").ok()?;
+        DBusProxy::new(&connection).ok()?.name_has_owner(name).ok()
+    };
+    ask().unwrap_or(false)
+}
+
 /// ¿Mismas entradas salvo el texto? Entonces basta con cambiar el texto (el
 /// reloj corre cada segundo y rehacer el menú lo cerraría si está abierto).
 pub fn same_shape(a: &[TrayItem], b: &[TrayItem]) -> bool {
@@ -160,6 +178,14 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_the_window_never_cuts_a_recording() {
+        let id = acta_core::ids::MeetingId::from_u128(1);
+        assert!(keeps_open(&SessionState::Recovering { meeting_id: id }));
+        assert!(!keeps_open(&SessionState::Idle));
+        assert!(!keeps_open(&SessionState::Ready { meeting_id: id }));
+    }
     use acta_core::detection::{MeetingApp, Platform};
     use acta_core::ids::{MeetingId, PromptId};
     use acta_core::processing::ProcessingStep;

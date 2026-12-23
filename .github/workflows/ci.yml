@@ -367,7 +367,7 @@ jobs:
       - name: Escritorio y sonido virtuales
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb openbox pipewire pipewire-pulse wireplumber pulseaudio-utils webkit2gtk-driver libfuse2t64
+          sudo apt-get install -y xvfb openbox pipewire pipewire-pulse wireplumber pulseaudio-utils webkit2gtk-driver libfuse2t64 at-spi2-core
 
       - name: Instalar el .deb
         run: |

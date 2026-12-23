@@ -167,7 +167,7 @@ Lanza los guards, `cargo check`, clippy, los tests de Rust, `swift build`, `tsc`
 
 Versión **0.1.4**, en desarrollo. La versión distribuida es para macOS.
 
-En Windows y Linux ya se detectan reuniones, se graba el micrófono y las apps en pistas separadas, se transcribe en local, se separan voces y se guardan capturas. El CI crea el instalador NSIS, el AppImage y el `.deb`, sin firmar, y todavía no se publican. Cada sistema tiene sus límites (sobre todo Wayland): están en [la arquitectura](docs/01-arquitectura.md#lo-que-windows-y-linux-no-permiten) y en Ajustes → Permisos.
+En Windows y Linux ya se detectan reuniones, se graba el micrófono y las apps en pistas separadas, se transcribe en local, se separan voces y se guardan capturas. El CI crea el instalador NSIS, el AppImage y el `.deb` (x86-64, Ubuntu 24.04 o equivalente en adelante), sin firmar, y todavía no se publican. Cada sistema tiene sus límites (sobre todo Wayland): están en [la arquitectura](docs/01-arquitectura.md#lo-que-windows-y-linux-no-permiten) y en Ajustes → Permisos.
 
 ## Licencia
 

@@ -499,6 +499,8 @@ exit 0
                 script.display().to_string(),
             ],
             restart_backoff: Duration::from_millis(100),
+            // La primera vez, PowerShell tarda más de 10 s en un runner cargado.
+            hello_timeout: Duration::from_secs(60),
             ..SidecarConfig::default()
         }
     }

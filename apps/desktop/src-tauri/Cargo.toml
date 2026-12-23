@@ -49,6 +49,10 @@ libc = { workspace = true }
 fs4 = { workspace = true }
 acta-win-bridge = { workspace = true }
 
+# Linux: saber si el escritorio tiene bandeja.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { workspace = true }
+
 # Solo macOS: la pastilla como NSPanel.
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-nspanel = { workspace = true }
