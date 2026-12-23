@@ -226,12 +226,12 @@ impl HealthMonitor {
     pub fn on_permission_missing(&mut self, permission: PermissionKind, _at: UnixMs) {
         let message = match permission {
             PermissionKind::ScreenRecording => {
-                "Grabación de pantalla sin permiso: no habrá capturas (el audio se graba bien). Actívalo en Ajustes del Sistema › Privacidad › Grabación de pantalla; si ya está activado, quita acta de la lista (−) y vuelve a añadirla (macOS guarda el permiso de la versión anterior). Se reintenta solo."
+                "Grabación de pantalla sin permiso: no habrá capturas (el audio se graba bien). Actívalo en Ajustes del Sistema › Privacidad › Grabación de pantalla; si ya está activado, quita acta de la lista (−) y vuelve a añadirla (el permiso guardado puede ser de la 0.1.4 o anterior, o de una copia sin firma). Se reintenta solo."
             }
             PermissionKind::Microphone => "Falta el permiso del Micrófono: tu voz no se está grabando. Actívalo en Ajustes del Sistema › Privacidad › Micrófono.",
             PermissionKind::SystemAudio => "Falta el permiso de Audio del sistema: no se graba a los demás. Actívalo en Ajustes del Sistema › Privacidad.",
             PermissionKind::Accessibility => {
-                "acta no puede ver los nombres de Teams: falta Accesibilidad. Actívala en Ajustes del Sistema › Privacidad › Accesibilidad; si ya está activada, quita acta de la lista (−) y vuelve a añadirla (la app no va firmada y macOS puede guardar el permiso de la versión anterior). El audio se graba bien."
+                "acta no puede ver los nombres de Teams: falta Accesibilidad. Actívala en Ajustes del Sistema › Privacidad › Accesibilidad; si ya está activada, quita acta de la lista (−) y vuelve a añadirla (el permiso guardado puede ser de la 0.1.4 o anterior, o de una copia sin firma). El audio se graba bien."
             }
             PermissionKind::Automation => "Automatización sin permiso: no se detectará Google Meet (el audio se graba bien).",
         };

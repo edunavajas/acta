@@ -687,7 +687,9 @@ describe("SettingsContainer", () => {
     expect(open).toHaveBeenCalledWith("screenRecording");
     const ax = within(section).getByRole("listitem", { name: "Accesibilidad" });
     expect(within(ax).getByText(/quita acta de la lista/i)).toBeInTheDocument();
-    expect(section).toHaveTextContent(/no va firmada/i);
+    expect(section).toHaveTextContent(/llevan la misma firma desde la 0\.1\.5/i);
+    expect(section).toHaveTextContent(/si vienes de la 0\.1\.4 o anterior/i);
+    expect(section).not.toHaveTextContent(/no va firmada/i);
   });
 
   describe("permisos al día", () => {
