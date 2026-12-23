@@ -373,7 +373,7 @@ export function DetectionSection({ value, onChange, apps }: DetectionProps) {
 export function ScreenSection({ value, onChange }: SectionProps<"screen">) {
   return (
     <Section title="Capturas" hint="Guarda las diapositivas que se comparten en la llamada y las enlaza con el tema y las tareas. Está apagado por defecto.">
-      <Group foot="Necesita el permiso de Grabación de pantalla. Solo captura la ventana compartida, nunca tu escritorio.">
+      <Group foot={`${OS === "macos" ? "Necesita el permiso de Grabación de pantalla. " : ""}En una reunión detectada solo captura su ventana. Si grabas a mano, sin una app de reunión, captura tu pantalla principal entera.${OS === "linux" ? " En Wayland, captura lo que elijas compartir." : ""}`}>
         <ToggleRow label="Capturar la pantalla compartida" hint="Una captura cada vez que cambia la diapositiva." checked={value.enabled} onChange={(enabled) => onChange({ ...value, enabled })} />
         <ToggleRow label="Borrar las candidatas que no se usen" hint="Al terminar, la IA elige las útiles y el resto se elimina." checked={value.pruneCandidates} onChange={(pruneCandidates) => onChange({ ...value, pruneCandidates })} />
       </Group>

@@ -29,5 +29,8 @@ zbus = { workspace = true }
 ashpd = { workspace = true, optional = true }
 pipewire = { workspace = true, optional = true }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+tokio = { workspace = true }
+
 [lints]
 workspace = true

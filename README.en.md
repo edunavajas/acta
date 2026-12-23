@@ -173,7 +173,7 @@ All of these are in Spanish.
 
 Version **0.1.5**, under development. The distributed app is for macOS. Windows audio support is experimental.
 
-On Windows, manual recording captures the microphone and everything played through the default output as two separate tracks. A single PID captures that process and its children. With multiple PIDs, the sidecar logs that it is capturing the full default output mix. Meeting detection, transcription, speaker diarization, screenshots, permission management, automatic names, and an installer are still pending. For development, place `acta-win.exe` next to the app or set its path with `ACTA_WIN_SIDECAR`. Recording still needs to be verified on Windows with real audio devices.
+On Windows and Linux acta already detects meetings, records the microphone and the apps on separate tracks, transcribes locally, separates voices and saves screenshots. CI builds the NSIS installer, the AppImage and the `.deb` (x86-64, Ubuntu 24.04 or equivalent and later), unsigned and not published yet. Each system has its limits (Wayland above all): see [the architecture notes](docs/01-arquitectura.md#lo-que-windows-y-linux-no-permiten) and Settings → Permissions.
 
 ## License
 

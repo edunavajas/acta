@@ -148,4 +148,37 @@ mod tests {
         assert_eq!(full_name(passwd, "x"), None);
         assert_eq!(full_name(passwd, "nadie"), None);
     }
+
+    /// Teams es Chromium por dentro: se lee una página con sus mismas etiquetas
+    /// en un Chrome de verdad, como la lee acta en una reunión.
+    #[tokio::test]
+    #[ignore = "abre Chrome: lo ejecuta el CI"]
+    async fn the_names_of_a_meeting_are_read_from_a_real_browser() {
+        use acta_sidecar_kit::teams;
+        use std::time::{Duration, Instant};
+        // Lo mismo que hace el botón «Conceder» antes de abrir Teams.
+        assert_eq!(LinuxPlatform.request_permission(PermissionName::Accessibility).unwrap(), PermissionStatusName::Granted);
+        let page = concat!("file:///", env!("CARGO_MANIFEST_DIR"), "/../../scripts/e2e/teams.html").replace('\\', "/").replace("////", "///");
+        let profile = std::env::temp_dir().join(format!("acta-teams-{}", std::process::id()));
+        let mut chrome = tokio::process::Command::new("google-chrome")
+            .arg(format!("--user-data-dir={}", profile.display()))
+            .args(["--no-first-run", "--no-default-browser-check", "--no-sandbox", "--window-size=1000,700", &page])
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        let pid = chrome.id().unwrap().cast_signed();
+        let end = Instant::now() + Duration::from_secs(60);
+        let mut reading = teams::TeamsReading::default();
+        while Instant::now() < end && (reading.active.is_empty() || reading.roster.len() < 3) {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            reading = teams::read(&LinuxPlatform.ui_tree(pid).unwrap_or_default());
+        }
+        chrome.kill().await.unwrap();
+        println!("{reading:#?}");
+        assert!(reading.is_meeting);
+        assert_eq!(reading.active, ["Luis Pérez"]);
+        assert_eq!(reading.presenter.as_deref(), Some("Ana García"));
+        assert_eq!(reading.roster.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["Ana García", "Luis Pérez", "Edu Navajas"]);
+        assert!(reading.roster[2].is_self);
+    }
 }

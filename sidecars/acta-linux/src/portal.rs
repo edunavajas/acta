@@ -226,3 +226,34 @@ fn receive(
     mainloop.run();
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_formats_that_can_be_read_are_offered() {
+        assert_eq!(order(VideoFormat::BGRx), Some(PixelOrder::Bgrx));
+        assert_eq!(order(VideoFormat::RGB), Some(PixelOrder::Rgb));
+        assert_eq!(order(VideoFormat::NV12), None);
+        assert!(Pod::from_bytes(&formats().unwrap()).is_some());
+    }
+
+    #[test]
+    #[ignore = "necesita un escritorio Wayland con portal: lo ejecuta el CI con sway"]
+    fn the_desktop_hands_over_the_screen() {
+        let mut stream = open().unwrap();
+        let end = Instant::now() + Duration::from_secs(20);
+        let mut frame = None;
+        while frame.is_none() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(200));
+            frame = stream.grab().unwrap();
+        }
+        let frame = frame.unwrap();
+        println!("captura por el portal: {}x{}", frame.width, frame.height);
+        assert!(frame.width >= 640 && frame.rgb.len() == (frame.width * frame.height * 3) as usize);
+        // El fondo que pone la prueba es verde: la imagen es la del escritorio.
+        let middle = frame.rgb.len() / 6 * 3 + (frame.width as usize / 2) * 3;
+        assert_eq!(&frame.rgb[middle..middle + 3], [0, 170, 0]);
+    }
+}

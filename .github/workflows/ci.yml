@@ -126,6 +126,9 @@ jobs:
           export ACTA_SPEECH_TEXT="$(jq -r .system voces/esperado.json)" ACTA_SPEECH_VOICES="$(jq -r .voces voces/esperado.json)"
           cargo test --locked -p acta-sidecar-kit --features speech --test real_speech -- --ignored --nocapture
 
+      - name: Nombres de Teams en un navegador real (UI Automation)
+        run: cargo test --locked -p acta-win -- --ignored --nocapture the_names_of_a_meeting
+
   linux:
     needs: voces
     runs-on: ubuntu-24.04
@@ -137,7 +140,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
-            libpipewire-0.3-dev libdbus-1-dev libssl-dev clang patchelf xvfb
+            libpipewire-0.3-dev libdbus-1-dev libssl-dev clang patchelf xvfb \
+            at-spi2-core pipewire wireplumber sway swaybg xdg-desktop-portal xdg-desktop-portal-wlr
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -191,7 +195,13 @@ jobs:
           cargo test --locked -p acta-sidecar-kit --features speech --test real_speech -- --ignored --nocapture
 
       - name: Capturas en X11
-        run: xvfb-run -s "-screen 0 1280x800x24" cargo test --locked -p acta-linux -- --ignored --nocapture
+        run: xvfb-run -s "-screen 0 1280x800x24" cargo test --locked -p acta-linux -- --ignored --nocapture the_whole_screen
+
+      - name: Nombres de Teams en un navegador real (AT-SPI)
+        run: dbus-run-session -- xvfb-run -s "-screen 0 1280x800x24" cargo test --locked -p acta-linux -- --ignored --nocapture the_names_of_a_meeting
+
+      - name: Capturas en Wayland por el portal
+        run: dbus-run-session -- scripts/e2e/wayland.sh cargo test --locked -p acta-linux -- --ignored --nocapture the_desktop_hands_over
 
   windows-paquete:
     runs-on: windows-latest
