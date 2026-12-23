@@ -170,7 +170,6 @@ pub fn run() {
         let _ = std::fs::create_dir_all(dir);
     }
     let _log_guard = init_logging(&layout);
-    tracing::info!("prueba de firma: copia B");
     // Una segunda acta crearía un segundo icono en la barra de menús.
     let _instance = match instance::InstanceLock::acquire(layout.root()) {
         instance::Acquire::Owned(lock) => Some(lock),
