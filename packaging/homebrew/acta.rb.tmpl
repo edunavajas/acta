@@ -25,9 +25,12 @@ cask "acta" do
   ]
 
   caveats <<~EOS
-    acta se distribuye sin firmar ni notarizar, así que macOS la bloqueará la primera vez.
+    acta lleva firma propia, pero no está notarizada por Apple: macOS la bloqueará la primera vez.
     Para abrirla: Ajustes del Sistema › Privacidad y seguridad › "Abrir igualmente".
     Alternativa en terminal:
       xattr -dr com.apple.quarantine "#{appdir}/acta.app"
+
+    Si vienes de la 0.1.4 o anterior, hay que dar los permisos una última vez: quita acta con «−» en
+    Accesibilidad y en Grabación de pantalla, concédelos en acta › Ajustes › Permisos y reinicia acta.
   EOS
 end

@@ -23,15 +23,19 @@ function CopyCmd({ text }: { text: string }) {
   );
 }
 
-/** acta no va firmada: para macOS cada versión es otra app y olvida los permisos. */
+/**
+ * Las releases llevan la misma firma desde la 0.1.5 y macOS conserva los permisos.
+ * Una copia compilada con install-mac.sh va sin firma y puede perderlos.
+ */
 export function PermissionsAfterUpdate() {
   return (
     <div className="update-permissions">
-      <p className="muted">Después de actualizar, macOS te hará dar los permisos otra vez:</p>
+      <p className="muted">Tus permisos se conservan: todas las versiones publicadas llevan la misma firma.</p>
+      <p className="muted">Si esta copia la compilaste tú, va sin firma y tendrás que darlos una vez más:</p>
       <ol>
-        <li>Abre Ajustes del Sistema › Privacidad y seguridad › Accesibilidad.</li>
-        <li>Selecciona acta, quítala con «−» y vuelve a añadirla con «+».</li>
-        <li>Haz lo mismo en Grabación de pantalla, si la usas.</li>
+        <li>Cierra acta y abre Ajustes del Sistema › Privacidad y seguridad.</li>
+        <li>En Accesibilidad y en Grabación de pantalla, selecciona acta y quítala con «−».</li>
+        <li>Actualiza, abre acta y concede los permisos en Ajustes › Permisos.</li>
         <li>Cierra acta y ábrela otra vez.</li>
       </ol>
       <p className="muted">Tus reuniones no se tocan.</p>

@@ -80,21 +80,25 @@ Download `acta-<version>-macos-arm64.zip` from the [latest release](https://gith
 
 ### First launch (Gatekeeper)
 
-acta is not signed or notarized, because the project has no Apple Developer account. That's why macOS blocks it the first time you open it if you downloaded it (Homebrew included). You only need to do this once:
+Releases carry acta's own signature (a self-signed certificate, always the same one), but they aren't notarized, because the project has no Apple Developer account. That's why macOS blocks acta the first time you open it if you downloaded it (Homebrew included). You only need to do this once:
 
 - System Settings › Privacy & Security › **Open Anyway**, or
 - in a terminal: `xattr -dr com.apple.quarantine /Applications/acta.app`
 
 ### After updating: permissions
 
-acta isn't signed, so macOS treats each new version as a different app and forgets its permissions. After updating:
+Since 0.1.5 every release carries the same signature, so macOS recognizes acta when you update and keeps its permissions.
 
-1. Open System Settings › Privacy & Security › **Accessibility**.
-2. Select acta, remove it with **−** and add it back with **+**. Turning it off and on isn't enough.
-3. Do the same in **Screen Recording**, if you use captures.
-4. Quit acta and open it again. If it asks for microphone or system audio, allow it.
+**If you're coming from 0.1.4 or earlier**, you need to grant them one last time:
+
+1. Quit acta and open System Settings › Privacy & Security.
+2. In **Accessibility** and **Screen Recording**, remove every `acta` and `acta-desktop` entry with **−**. Turning them off and on isn't enough.
+3. Update acta and open it.
+4. Grant the permissions in acta's Ajustes › Permisos (Settings › Permissions) and restart acta. If it asks for microphone or system audio, allow it.
 
 Your meetings and settings aren't touched.
+
+If you build acta with `scripts/install-mac.sh`, your copy is unsigned: macOS treats each build as a different app and it can lose its permissions. The same steps fix it.
 
 ### Build from source
 
@@ -167,7 +171,7 @@ All of these are in Spanish.
 
 ## Status
 
-Version **0.1.0**, under development. The distributed app is for macOS. Windows audio support is experimental.
+Version **0.1.5**, under development. The distributed app is for macOS. Windows audio support is experimental.
 
 On Windows, manual recording captures the microphone and everything played through the default output as two separate tracks. A single PID captures that process and its children. With multiple PIDs, the sidecar logs that it is capturing the full default output mix. Meeting detection, transcription, speaker diarization, screenshots, permission management, automatic names, and an installer are still pending. For development, place `acta-win.exe` next to the app or set its path with `ACTA_WIN_SIDECAR`. Recording still needs to be verified on Windows with real audio devices.
 
