@@ -108,9 +108,10 @@ pub async fn dir_size(path: std::path::PathBuf) -> u64 {
     tokio::task::spawn_blocking(move || dir_size_sync(&path)).await.unwrap_or(0)
 }
 
-/// Memoria, chip y disco libre de este Mac, para recomendar un modelo local.
+/// Memoria, chip y disco libre de este equipo, para recomendar un modelo local.
 /// `sysctl` se lanza supervisado; si falla, se devuelve un Mac "desconocido"
 /// de 8 GB (la opción prudente: solo se recomienda el modelo pequeño).
+#[cfg(target_os = "macos")]
 pub async fn hardware_info(data_root: &Path) -> acta_core::llm::local::HardwareInfo {
     use acta_core::llm::local::{GIB, HardwareInfo, parse_sysctl};
     let free = disk_free(data_root);
@@ -120,6 +121,33 @@ pub async fn hardware_info(data_root: &Path) -> acta_core::llm::local::HardwareI
     out.ok()
         .and_then(|o| parse_sysctl(&String::from_utf8_lossy(&o.stdout), free))
         .unwrap_or(HardwareInfo { ram_bytes: 8 * GIB, chip: "Mac".into(), apple_silicon: cfg!(target_arch = "aarch64"), free_disk_bytes: free })
+}
+
+/// Fuera de macOS no hay modelo integrado que recomendar (llama.cpp solo se
+/// descarga para macOS): basta con el disco y un valor prudente.
+#[cfg(not(target_os = "macos"))]
+pub async fn hardware_info(data_root: &Path) -> acta_core::llm::local::HardwareInfo {
+    use acta_core::llm::local::{GIB, HardwareInfo};
+    HardwareInfo { ram_bytes: 8 * GIB, chip: "PC".into(), apple_silicon: false, free_disk_bytes: disk_free(data_root) }
+}
+
+/// Dónde se concede un permiso, para el mensaje de error al grabar.
+pub fn how_to_allow(name: &str) -> String {
+    if cfg!(target_os = "macos") {
+        format!("Actívalo en Ajustes del Sistema › Privacidad y seguridad › {name} y vuelve a grabar.")
+    } else if cfg!(windows) {
+        "Actívalo en Configuración › Privacidad y seguridad › Micrófono, también para las aplicaciones de escritorio, y vuelve a grabar.".into()
+    } else {
+        "No se ha podido hablar con PipeWire ni PulseAudio: comprueba que el servicio de audio está en marcha y vuelve a grabar.".into()
+    }
+}
+
+/// Shell con el que se buscan los CLI de IA. En Windows no se usa (`where.exe`).
+pub fn login_shell() -> std::path::PathBuf {
+    if cfg!(target_os = "macos") {
+        return "/bin/zsh".into();
+    }
+    std::env::var_os("SHELL").filter(|s| !s.is_empty()).map_or_else(|| "/bin/bash".into(), Into::into)
 }
 
 /// Variable para usar otra carpeta de datos (pruebas, sin tocar la real).
@@ -135,15 +163,28 @@ pub fn data_root(env: Option<std::ffi::OsString>, support_dir: Option<std::path:
 }
 
 /// Panel de Privacidad y seguridad de cada permiso.
-pub fn settings_url(kind: PermissionKind) -> &'static str {
-    match kind {
+#[cfg(target_os = "macos")]
+pub fn settings_url(kind: PermissionKind) -> Option<&'static str> {
+    Some(match kind {
         PermissionKind::Microphone => "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
         PermissionKind::SystemAudio | PermissionKind::ScreenRecording => {
             "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
         }
         PermissionKind::Accessibility => "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
         PermissionKind::Automation => "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
-    }
+    })
+}
+
+/// Windows solo restringe el micrófono; el resto lleva a la portada de Privacidad.
+#[cfg(windows)]
+pub fn settings_url(kind: PermissionKind) -> Option<&'static str> {
+    Some(if kind == PermissionKind::Microphone { "ms-settings:privacy-microphone" } else { "ms-settings:privacy" })
+}
+
+/// Cada escritorio de Linux tiene sus ajustes: no hay una dirección común.
+#[cfg(not(any(target_os = "macos", windows)))]
+pub fn settings_url(_kind: PermissionKind) -> Option<&'static str> {
+    None
 }
 
 #[cfg(test)]
@@ -180,6 +221,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "macos")]
     fn every_permission_has_a_privacy_pane() {
         for k in [
             PermissionKind::Microphone,
@@ -188,8 +230,20 @@ mod tests {
             PermissionKind::Accessibility,
             PermissionKind::Automation,
         ] {
-            assert!(settings_url(k).contains("Privacy_"));
+            assert!(settings_url(k).is_some_and(|u| u.contains("Privacy_")));
         }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn the_microphone_has_its_own_settings_page() {
+        assert_eq!(settings_url(PermissionKind::Microphone), Some("ms-settings:privacy-microphone"));
+    }
+
+    #[test]
+    fn a_denied_permission_explains_how_to_allow_it_here() {
+        let text = how_to_allow("Micrófono");
+        assert_eq!(text.contains("Ajustes del Sistema"), cfg!(target_os = "macos"), "{text}");
     }
 }
 

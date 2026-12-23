@@ -80,10 +80,7 @@ async fn build_core(layout: DataLayout, handle: AppHandle) -> PortResult<AppCore
     )));
     let native = native::start(&layout).await;
     if let Some(e) = &native.error {
-        #[cfg(windows)]
-        tracing::error!("sidecar acta-win no disponible: {e}");
-        #[cfg(not(windows))]
-        tracing::error!("sidecar acta-mac no disponible: {e}");
+        tracing::error!("sidecar no disponible: {e}");
     }
     AppCore::start(CoreDeps {
         layout,
@@ -198,6 +195,11 @@ pub fn run() {
                 tracing::error!("no se pudo convertir la pastilla en panel: {e}");
             }
             if let Some(w) = handle.get_webview_window("overlay") {
+                // Que la pastilla no salga en las capturas (macOS ya la excluye en el sidecar).
+                #[cfg(windows)]
+                if let Err(e) = w.set_content_protected(true) {
+                    tracing::warn!("la pastilla puede salir en las capturas: {e}");
+                }
                 overlay::place(&w, &layout.root().join("overlay-positions.json"));
             }
             glass::install(&handle);

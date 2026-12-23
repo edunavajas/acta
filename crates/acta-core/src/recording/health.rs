@@ -225,6 +225,7 @@ impl HealthMonitor {
     /// Falta `permission`. El aviso dura hasta `on_permission_granted`.
     pub fn on_permission_missing(&mut self, permission: PermissionKind, _at: UnixMs) {
         let message = match permission {
+            _ if !cfg!(target_os = "macos") => elsewhere(permission),
             PermissionKind::ScreenRecording => {
                 "Grabación de pantalla sin permiso: no habrá capturas (el audio se graba bien). Actívalo en Ajustes del Sistema › Privacidad › Grabación de pantalla; si ya está activado, quita acta de la lista (−) y vuelve a añadirla (macOS guarda el permiso de la versión anterior). Se reintenta solo."
             }
@@ -391,4 +392,21 @@ pub fn stalled_gave_up_message(track: Track) -> String {
         "La pista {} no entrega audio y no se ha podido recuperar. Detén la grabación y vuelve a empezar.",
         track_es(track)
     )
+}
+
+/// Lo mismo en Windows y Linux, sin mandar a paneles que allí no existen.
+fn elsewhere(permission: PermissionKind) -> &'static str {
+    match permission {
+        PermissionKind::ScreenRecording => {
+            "No se puede capturar la pantalla: no habrá capturas (el audio se graba bien). En Wayland hay que aceptar la ventana que pregunta qué compartir. Se reintenta solo."
+        }
+        PermissionKind::Microphone => {
+            "El micrófono está bloqueado: tu voz no se está grabando. En Windows, actívalo en Configuración › Privacidad y seguridad › Micrófono."
+        }
+        PermissionKind::SystemAudio => "No se puede grabar el audio del sistema: no se graba a los demás.",
+        PermissionKind::Accessibility => {
+            "acta no puede ver los nombres de Teams: la app no publica su accesibilidad. En Linux, actívala en Ajustes → Permisos y vuelve a abrir Teams. El audio se graba bien."
+        }
+        PermissionKind::Automation => "No se detectará Google Meet (el audio se graba bien).",
+    }
 }

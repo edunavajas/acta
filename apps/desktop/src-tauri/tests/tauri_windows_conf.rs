@@ -11,6 +11,7 @@
 use serde_json::Value;
 
 const WINDOWS_CONF: &str = include_str!("../tauri.windows.conf.json");
+const LINUX_CONF: &str = include_str!("../tauri.linux.conf.json");
 
 /// Claves de ventana que solo existen en macOS y que no deben reaparecer.
 const MACOS_ONLY: [&str; 6] = [
@@ -62,4 +63,13 @@ fn the_bundle_declares_windows_targets() {
         .filter_map(|t| t.as_str())
         .collect();
     assert_eq!(targets, ["msi", "nsis"]);
+}
+
+/// Linux comparte ventanas y scope con Windows: solo cambian los paquetes.
+#[test]
+fn linux_uses_the_same_windows_and_scope_with_its_own_packages() {
+    let linux: Value = serde_json::from_str(LINUX_CONF).expect("tauri.linux.conf.json no es JSON válido");
+    assert_eq!(linux["app"], conf()["app"]);
+    assert_eq!(linux["bundle"]["targets"], serde_json::json!(["deb", "appimage"]));
+    assert!(linux["bundle"]["linux"]["deb"]["depends"].to_string().contains("libpipewire-0.3-0"));
 }

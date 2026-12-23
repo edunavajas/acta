@@ -25,6 +25,8 @@ acta-core = { workspace = true }
 acta-audio = { workspace = true }
 acta-store = { workspace = true }
 acta-llm = { workspace = true }
+# Cliente del sidecar y adaptadores sobre su protocolo: sirven en los tres sistemas.
+acta-mac-bridge = { workspace = true }
 tauri = { workspace = true, features = ["tray-icon"] }
 tauri-plugin-opener = { workspace = true }
 auto-launch = { workspace = true }
@@ -46,13 +48,9 @@ libc = { workspace = true }
 [target.'cfg(windows)'.dependencies]
 fs4 = { workspace = true }
 acta-win-bridge = { workspace = true }
-# El cliente del sidecar (lanzamiento y supervisión) vive en acta-mac-bridge y compila
-# en Windows: lo consume la rama `cfg(windows)` de `native.rs`.
-acta-mac-bridge = { workspace = true }
 
-# Solo macOS: adaptadores nativos y la pastilla como NSPanel.
+# Solo macOS: la pastilla como NSPanel.
 [target.'cfg(target_os = "macos")'.dependencies]
-acta-mac-bridge = { workspace = true }
 tauri-nspanel = { workspace = true }
 
 [dev-dependencies]

@@ -207,23 +207,31 @@ impl Default for RecordingSettings {
     }
 }
 
+/// Apps vigiladas de fábrica. Cada sistema las llama de una forma: bundle id en
+/// macOS, ejecutable en Windows e identificador del `.desktop` en Linux.
+fn default_rules() -> Vec<AppRule> {
+    let teams: &[&str];
+    let browsers: &[&str];
+    if cfg!(windows) {
+        teams = &["ms-teams.exe", "teams.exe"];
+        browsers = &["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe"];
+    } else if cfg!(target_os = "linux") {
+        teams = &["teams-for-linux", "com.github.IsmaelMartinez.teams_for_linux"];
+        browsers = &["google-chrome", "microsoft-edge", "firefox", "chromium", "brave-browser"];
+    } else {
+        teams = &["com.microsoft.teams2", "com.microsoft.teams"];
+        browsers = &["com.google.Chrome", "company.thebrowser.Browser", "com.microsoft.edgemac", "com.apple.Safari"];
+    }
+    let rule = |id: &&str, platform, is_browser| AppRule { bundle_id: (*id).into(), platform, is_browser };
+    let teams = teams.iter().map(|id| rule(id, Platform::Teams, false));
+    teams.chain(browsers.iter().map(|id| rule(id, Platform::Meet, true))).collect()
+}
+
 impl Default for DetectionSettings {
     fn default() -> Self {
-        let rule = |bundle_id: &str, platform, is_browser| AppRule {
-            bundle_id: bundle_id.into(),
-            platform,
-            is_browser,
-        };
         Self {
             enabled: true,
-            rules: vec![
-                rule("com.microsoft.teams2", Platform::Teams, false),
-                rule("com.microsoft.teams", Platform::Teams, false),
-                rule("com.google.Chrome", Platform::Meet, true),
-                rule("company.thebrowser.Browser", Platform::Meet, true),
-                rule("com.microsoft.edgemac", Platform::Meet, true),
-                rule("com.apple.Safari", Platform::Meet, true),
-            ],
+            rules: default_rules(),
             meet_url_patterns: vec!["meet.google.com/".into()],
             start_prompt_timeout_s: 90,
             poll_ms: 1_000,

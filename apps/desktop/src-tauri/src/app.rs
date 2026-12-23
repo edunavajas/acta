@@ -58,7 +58,7 @@ pub struct AppCore {
     pub supervisor: SupervisorHandle,
     pub native: NativePorts,
     pub emitter: Arc<dyn Emit>,
-    /// Shell para detectar los CLI (`/bin/zsh`) y `$HOME`.
+    /// Shell para detectar los CLI (`/bin/zsh` en macOS) y `$HOME`.
     pub shell: PathBuf,
     pub home: PathBuf,
     /// Modelo local integrado (descargas + `llama-server` supervisado).
@@ -174,7 +174,7 @@ impl AppCore {
             supervisor,
             native: deps.native,
             emitter: deps.emitter,
-            shell: PathBuf::from("/bin/zsh"),
+            shell: crate::system::login_shell(),
             home: dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")),
             local_llm,
             hardware_override: None,
@@ -221,7 +221,7 @@ impl AppCore {
             }
             if status == PermissionStatus::Denied {
                 return Err(PortError::PermissionDenied(format!(
-                    "acta no tiene permiso de «{name}». Actívalo en Ajustes del Sistema › Privacidad y seguridad › {name} y vuelve a grabar."
+                    "acta no tiene permiso de «{name}». {}", crate::system::how_to_allow(name)
                 )));
             }
         }
@@ -1275,6 +1275,13 @@ impl AppCore {
     /// Lanza la descarga (llama.cpp + modelo); el progreso llega como
     /// `localmodel:download`. Se niega si el modelo no cabe en este Mac.
     pub async fn local_llm_download(&self, model_id: String) -> PortResult<()> {
+        // El motor (llama.cpp) que se descarga es el de macOS. Con un equipo
+        // simulado (tests) no se descarga nada de verdad.
+        if cfg!(not(target_os = "macos")) && self.hardware_override.is_none() {
+            return Err(PortError::InvalidInput(
+                "El modelo integrado solo está en macOS. Usa Ollama o LM Studio.".into(),
+            ));
+        }
         let status = self.local_llm_status().await?;
         let entry = status
             .models
@@ -1479,7 +1486,6 @@ impl AppCore {
     pub async fn shutdown(&self) {
         let _ = self.supervisor.shutdown().await;
         self.local_llm.shutdown().await;
-        #[cfg(target_os = "macos")]
         if let Some(c) = &self.native.client {
             let _ = c.shutdown().await;
         }

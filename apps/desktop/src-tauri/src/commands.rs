@@ -132,9 +132,8 @@ fn internal(e: impl std::fmt::Display) -> ApiError {
 
 #[tauri::command]
 pub async fn open_system_settings(app: AppHandle, kind: PermissionKind) -> ApiResult<()> {
-    app.opener()
-        .open_url(crate::system::settings_url(kind), None::<&str>)
-        .map_err(internal)
+    let url = crate::system::settings_url(kind).ok_or_else(|| internal("Ábrelos desde el menú de tu escritorio: Linux no tiene una dirección común."))?;
+    app.opener().open_url(url, None::<&str>).map_err(internal)
 }
 
 #[tauri::command]
