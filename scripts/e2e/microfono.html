@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- Windows: habla por el cable virtual que hace de micrófono (?salida=CABLE Input). -->
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Voz del micrófono</title>
+  </head>
+  <body>
+    <audio id="me" src="/mic.wav" preload="auto"></audio>
+    <script>
+      const report = (m) => fetch("/informe", { method: "POST", body: m });
+      (async () => {
+        const wanted = new URLSearchParams(location.search).get("salida");
+        // Sin permiso de micrófono el navegador no dice cómo se llaman las salidas.
+        const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const outputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audiooutput");
+        s.getTracks().forEach((t) => t.stop());
+        const cable = outputs.find((d) => d.label.startsWith(wanted));
+        if (!cable) throw new Error(`no hay «${wanted}» entre: ${outputs.map((d) => d.label).join(", ")}`);
+        const me = document.getElementById("me");
+        await me.setSinkId(cable.deviceId);
+        await report(`voz lista en ${cable.label}`);
+        while ((await (await fetch("/fase")).text()) !== "hablar") await new Promise((r) => setTimeout(r, 200));
+        await me.play();
+      })().catch((e) => report(`fallo del micrófono: ${e}`));
+    </script>
+  </body>
+</html>
