@@ -249,6 +249,21 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
             libpipewire-0.3-dev libdbus-1-dev libssl-dev clang patchelf libfuse2 file
 
+      # El 22.04 trae cabeceras de PipeWire demasiado viejas para compilar (0.3.48).
+      # Se usan las de la 1.0.5; al ejecutar vale la biblioteca de cada equipo.
+      - name: Cabeceras de PipeWire
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          for p in libspa-0.2-dev libpipewire-0.3-dev; do
+            curl -fsSLO "http://archive.ubuntu.com/ubuntu/pool/main/p/pipewire/${p}_1.0.5-1_amd64.deb"
+          done
+          sha256sum -c <<'SUMAS'
+          c0b34ed6a34391a94c0711966dbea9b6b5a98758d88813824c05d6662e0b60c9  libpipewire-0.3-dev_1.0.5-1_amd64.deb
+          6c99d162e23e13cacf8bc3edc312c60545281078398e52e34dc5ebb4209649dc  libspa-0.2-dev_1.0.5-1_amd64.deb
+          SUMAS
+          for f in *.deb; do dpkg -x "$f" raiz; done
+          sudo cp -r raiz/usr/include/. /usr/include/
+
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2

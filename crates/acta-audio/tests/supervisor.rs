@@ -548,7 +548,8 @@ async fn teams_without_accessibility_raises_a_health_warning_once() {
     })
     .await;
     let SupervisorEvent::Health(w) = ev else { panic!() };
-    assert!(w.message.contains("acta no puede ver los nombres de Teams: falta Accesibilidad"), "{}", w.message);
+    let why = if cfg!(target_os = "macos") { "falta Accesibilidad" } else { "la app no publica su accesibilidad" };
+    assert!(w.message.contains(&format!("acta no puede ver los nombres de Teams: {why}")), "{}", w.message);
     // No se escribe en speakers.jsonl.
     let path = rig.layout.live_speakers_path(id);
     assert!(!path.exists() || std::fs::read_to_string(&path).unwrap().is_empty());

@@ -418,6 +418,7 @@ fn mic_all_zeros_message_mentions_closed_lid_and_choosing_another_mic() {
 /// permiso del sistema para grabar», como si no se grabara nada. El audio iba
 /// bien: el aviso debe decir QUÉ falta y que solo afecta a las capturas.
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "el texto habla de los permisos de macOS; el de los demás: warnings_elsewhere…")]
 fn a_missing_permission_says_which_one_and_screen_recording_does_not_alarm_about_audio() {
     let mut m = monitor();
     m.on_permission_missing(PermissionKind::ScreenRecording, T0);
@@ -434,6 +435,7 @@ fn a_missing_permission_says_which_one_and_screen_recording_does_not_alarm_about
 /// Sin Accesibilidad no hay nombres de Teams: el aviso lo dice claro y no
 /// para la grabación (el audio sigue).
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "el texto habla de los permisos de macOS; el de los demás: warnings_elsewhere…")]
 fn accessibility_missing_says_acta_cannot_see_teams_names() {
     let mut m = monitor();
     m.on_permission_missing(PermissionKind::Accessibility, T0);
@@ -477,6 +479,7 @@ fn screen_permission_warning_stays_until_granted_and_then_clears() {
 /// Si en Ajustes ya aparece activado (app sin firmar reinstalada: macOS
 /// guarda el permiso de la versión anterior), el aviso dice cómo arreglarlo.
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "el texto habla de los permisos de macOS; el de los demás: warnings_elsewhere…")]
 fn screen_permission_warning_explains_the_stale_grant_after_reinstalling() {
     let mut m = monitor();
     m.on_permission_missing(PermissionKind::ScreenRecording, T0);
@@ -485,6 +488,22 @@ fn screen_permission_warning_explains_the_stale_grant_after_reinstalling() {
     assert!(msg.contains("si ya está activado"), "{msg}");
     assert!(msg.contains("quita acta"), "{msg}");
     assert!(msg.contains("reintenta"), "{msg}");
+}
+
+/// En Windows y Linux no se manda a paneles de macOS que allí no existen.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "en macOS manda el texto de sus permisos")]
+fn warnings_elsewhere_never_mention_macos_and_say_the_audio_is_fine() {
+    use PermissionKind as P;
+    for kind in [P::ScreenRecording, P::Microphone, P::SystemAudio, P::Accessibility, P::Automation] {
+        let mut m = monitor();
+        m.on_permission_missing(kind, T0);
+        let w = m.tick(T0.plus_ms(10), None);
+        let msg = &w.iter().find(|w| matches!(w.issue, HealthIssue::PermissionMissing { .. })).expect("aviso").message;
+        assert!(!msg.contains("Ajustes del Sistema") && !msg.contains("macOS") && !msg.contains("quita acta"), "{msg}");
+        let about_audio = matches!(kind, P::Microphone | P::SystemAudio);
+        assert!(about_audio || msg.contains("audio se graba bien"), "{msg}");
+    }
 }
 
 #[test]

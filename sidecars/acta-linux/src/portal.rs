@@ -43,7 +43,7 @@ async fn ask() -> Result<(Session<Screencast>, u32, OwnedFd)> {
     let session = portal.create_session(Default::default()).await?;
     let saved = token();
     let options = SelectSourcesOptions::default()
-        .set_cursor_mode(CursorMode::Hidden)
+        .set_cursor_mode(CursorMode::HIDDEN)
         .set_sources(SourceType::MONITOR | SourceType::WINDOW)
         .set_multiple(false)
         .set_persist_mode(PersistMode::ExplicitlyRevoked)

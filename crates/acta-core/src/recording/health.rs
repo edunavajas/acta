@@ -397,16 +397,19 @@ pub fn stalled_gave_up_message(track: Track) -> String {
 /// Lo mismo en Windows y Linux, sin mandar a paneles que allí no existen.
 fn elsewhere(permission: PermissionKind) -> &'static str {
     match permission {
-        PermissionKind::ScreenRecording => {
+        PermissionKind::ScreenRecording if cfg!(target_os = "linux") => {
             "No se puede capturar la pantalla: no habrá capturas (el audio se graba bien). En Wayland hay que aceptar la ventana que pregunta qué compartir. Se reintenta solo."
         }
-        PermissionKind::Microphone => {
-            "El micrófono está bloqueado: tu voz no se está grabando. En Windows, actívalo en Configuración › Privacidad y seguridad › Micrófono."
+        PermissionKind::ScreenRecording => "No se puede capturar la pantalla: no habrá capturas (el audio se graba bien). Se reintenta solo.",
+        PermissionKind::Microphone if cfg!(windows) => {
+            "El micrófono está bloqueado: tu voz no se está grabando. Actívalo en Configuración › Privacidad y seguridad › Micrófono."
         }
+        PermissionKind::Microphone => "No se puede abrir el micrófono: tu voz no se está grabando. Comprueba el sonido del escritorio.",
         PermissionKind::SystemAudio => "No se puede grabar el audio del sistema: no se graba a los demás.",
-        PermissionKind::Accessibility => {
-            "acta no puede ver los nombres de Teams: la app no publica su accesibilidad. En Linux, actívala en Ajustes → Permisos y vuelve a abrir Teams. El audio se graba bien."
+        PermissionKind::Accessibility if cfg!(target_os = "linux") => {
+            "acta no puede ver los nombres de Teams: la app no publica su accesibilidad. Actívala en Ajustes → Permisos y vuelve a abrir Teams. El audio se graba bien."
         }
+        PermissionKind::Accessibility => "acta no puede ver los nombres de Teams: la app no publica su accesibilidad. El audio se graba bien.",
         PermissionKind::Automation => "No se detectará Google Meet (el audio se graba bien).",
     }
 }

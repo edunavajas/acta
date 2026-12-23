@@ -94,7 +94,7 @@ function browser(exe, name, url) {
 }
 const heard = (text) => {
   const failure = reports.find((r) => r.startsWith("fallo"));
-  if (failure) throw Object.assign(new Error(failure));
+  if (failure) throw new Error(failure);
   return reports.some((r) => r.startsWith(text));
 };
 
@@ -161,6 +161,10 @@ try {
   await sleep((expected.segundos / 2) * 1000 + 3000);
   const during = await invoke("session_get_state");
   for (const w of during.warnings) say(`aviso: ${w.message}`);
+  const live = await invoke("live_transcript_get", { sessionId: recording.meetingId });
+  const heardLive = live.segments.map((x) => x.text).join(" ");
+  say(`en directo: ${heardLive}`);
+  check(words(heardLive).length > 20, `transcripción en directo: ${words(heardLive).length} palabras`);
   await invoke("session_stop");
   say("grabación parada; procesando…");
 
