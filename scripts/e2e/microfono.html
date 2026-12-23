@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Windows: habla por el cable virtual que hace de micrófono (?salida=CABLE Input). -->
+<!-- Windows: habla por el cable virtual que hace de micrófono (?salida=VB-Audio Virtual Cable). -->
 <html lang="es">
   <head>
     <meta charset="utf-8" />
@@ -15,7 +15,7 @@
         const s = await navigator.mediaDevices.getUserMedia({ audio: true });
         const outputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audiooutput");
         s.getTracks().forEach((t) => t.stop());
-        const cable = outputs.find((d) => d.label.startsWith(wanted));
+        const cable = outputs.find((d) => !/^Default|^Communications|16 ?Ch/i.test(d.label) && d.label.includes(wanted));
         if (!cable) throw new Error(`no hay «${wanted}» entre: ${outputs.map((d) => d.label).join(", ")}`);
         const me = document.getElementById("me");
         await me.setSinkId(cable.deviceId);

@@ -1,6 +1,6 @@
 // Cómo hablar con la ventana de la app instalada, sin dependencias:
 // WebView2 por su puerto de depuración (Windows) y WebKitGTK por WebDriver (Linux).
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 
 export async function until(what, seconds, probe, everyMs = 500) {
@@ -33,9 +33,15 @@ async function windows(binary, env, log) {
     env: { ...env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
     stdio: ["ignore", log, log],
   });
+  app.on("exit", (code) => console.log(`acta ha terminado con ${code}`));
   const page = await until("la ventana de acta", 90, async () => {
     const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     return pages.find((p) => p.type === "page" && p.url.endsWith("/index.html")) ?? pages.find((p) => p.type === "page" && !p.url.includes("overlay"));
+  }).catch((e) => {
+    // Qué hay en marcha y con qué argumentos, para entender por qué no abre.
+    const list = "Get-CimInstance Win32_Process | Where-Object Name -Match 'acta|webview2' | ForEach-Object { $_.Name + ' ' + $_.CommandLine }";
+    console.log(spawnSync("powershell", ["-NoProfile", "-Command", list], { encoding: "utf8" }).stdout);
+    throw e;
   });
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((ok, no) => {

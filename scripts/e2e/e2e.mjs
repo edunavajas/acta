@@ -137,7 +137,7 @@ try {
 
   // Detección: Chrome abre el micrófono en una pestaña titulada como Meet.
   browser(chrome, "chrome", `${base}/reunion.html`);
-  if (isWindows) browser(edge, "edge", `${base}/microfono.html?salida=${encodeURIComponent("CABLE Input")}`);
+  if (isWindows) browser(edge, "edge", `${base}/microfono.html?salida=${encodeURIComponent("VB-Audio Virtual Cable")}`);
   await until("el micrófono del navegador", 90, () => heard("micrófono abierto"));
   if (isWindows) await until("la voz del micrófono", 90, () => heard("voz lista"));
   const detected = await until("la detección de la reunión", 60, async () => {

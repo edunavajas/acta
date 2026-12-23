@@ -1275,13 +1275,6 @@ impl AppCore {
     /// Lanza la descarga (llama.cpp + modelo); el progreso llega como
     /// `localmodel:download`. Se niega si el modelo no cabe en este Mac.
     pub async fn local_llm_download(&self, model_id: String) -> PortResult<()> {
-        // El motor (llama.cpp) que se descarga es el de macOS. Con un equipo
-        // simulado (tests) no se descarga nada de verdad.
-        if cfg!(not(target_os = "macos")) && self.hardware_override.is_none() {
-            return Err(PortError::InvalidInput(
-                "El modelo integrado solo está en macOS. Usa Ollama o LM Studio.".into(),
-            ));
-        }
         let status = self.local_llm_status().await?;
         let entry = status
             .models
@@ -1305,6 +1298,11 @@ impl AppCore {
                 )));
             }
             ModelFit::Comfortable | ModelFit::Tight => {}
+        }
+        // El llama.cpp que acta descarga es el de macOS. En los demás solo vale
+        // si ya hay un llama-server en el equipo.
+        if cfg!(not(target_os = "macos")) && status.runtime.source.is_none() {
+            return Err(PortError::InvalidInput("El modelo integrado solo está en macOS. Usa Ollama o LM Studio.".into()));
         }
         if entry.downloading {
             return Ok(());
