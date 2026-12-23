@@ -171,7 +171,7 @@ All of these are in Spanish.
 
 ## Status
 
-Version **0.1.5**, under development. The distributed app is for macOS. Windows audio support is experimental.
+Version **0.1.5**, under development. The distributed app is for macOS.
 
 On Windows and Linux acta already detects meetings, records the microphone and the apps on separate tracks, transcribes locally, separates voices and saves screenshots. CI builds the NSIS installer, the AppImage and the `.deb` (x86-64, Ubuntu 24.04 or equivalent and later), unsigned and not published yet. Each system has its limits (Wayland above all): see [the architecture notes](docs/01-arquitectura.md#lo-que-windows-y-linux-no-permiten) and Settings → Permissions.
 
