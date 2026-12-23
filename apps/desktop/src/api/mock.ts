@@ -222,7 +222,7 @@ export function defaultSettings(): T.Settings {
     embeddings: { model: "intfloat/multilingual-e5-small" },
     // En los tests la bienvenida ya está vista; los suyos la reabren.
     onboarding: { completed: true },
-    cleanup: { enabled: true, minAgeDays: 90, snoozedUntil: null },
+    cleanup: { enabled: true, minAgeDays: 90, snoozedUntil: null, audioAfterDays: null },
     titles: { calendar: false },
     updates: { check: true, dismissedVersion: null },
   };
@@ -350,6 +350,9 @@ function summaryOf(d: T.MeetingDetail): T.MeetingSummary {
 
 const notFound = (what: string): T.ApiError => ({ code: "notFound", message: `No encontrado: ${what}` });
 const invalidState = (message: string): T.ApiError => ({ code: "invalidState", message });
+
+/** Lo que «ocupa» el audio de cada reunión simulada. */
+export const MOCK_AUDIO_BYTES = 100_000_000;
 
 export function createMockApi(seed: Partial<MockState> = {}): { api: ActaApi; controls: MockControls } {
   const state: MockState = {
@@ -542,6 +545,23 @@ export function createMockApi(seed: Partial<MockState> = {}): { api: ActaApi; co
     },
     async cleanupKeep(ids) {
       state.kept.push(...ids);
+    },
+    async audioDelete(ids) {
+      const result: T.CleanupResult = { deleted: [], skipped: [], freedBytes: 0 };
+      for (const id of ids) {
+        const m = findMeeting(id);
+        m.audio = { mic: null, system: null, mix: null };
+        m.meeting = { ...m.meeting, audioDeletedAt: now() };
+        result.deleted.push(id);
+        result.freedBytes += MOCK_AUDIO_BYTES;
+        emit("meeting:updated", { meetingId: id, status: m.meeting.status, title: m.meeting.title });
+      }
+      return result;
+    },
+    async audioPurgePreview(olderThanDays) {
+      const limit = now() - olderThanDays * 86_400_000;
+      const due = state.meetings.filter((m) => m.meeting.startedAt <= limit && m.audio.mix && m.transcript.utterances.length > 0 && !isFavourite(m));
+      return { meetingIds: due.map((m) => m.meeting.id), totalBytes: due.length * MOCK_AUDIO_BYTES };
     },
     async meetingReprocess(request) {
       findMeeting(request.meetingId);

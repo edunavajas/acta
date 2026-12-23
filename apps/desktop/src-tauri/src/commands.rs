@@ -55,6 +55,8 @@ cmd!(group_set_favourite(id: GroupId, favourite: bool) -> Group => |c| c.group_s
 cmd!(cleanup_suggestions() -> CleanupSuggestions => |c| c.cleanup_suggestions());
 cmd!(cleanup_delete(ids: Vec<MeetingId>) -> CleanupResult => |c| c.cleanup_delete(ids));
 cmd!(cleanup_keep(ids: Vec<MeetingId>) -> () => |c| c.cleanup_keep(ids));
+cmd!(audio_delete(ids: Vec<MeetingId>) -> CleanupResult => |c| c.audio_delete(ids));
+cmd!(audio_purge_preview(older_than_days: u32) -> AudioPurgePreview => |c| c.audio_purge_preview(older_than_days));
 cmd!(meeting_reprocess(request: ReprocessRequest) -> () => |c| c.meeting_reprocess(request));
 cmd!(meeting_retry(meeting_id: MeetingId, steps: Option<Vec<acta_core::processing::ProcessingStep>>, provider_id: Option<ProviderId>, model: Option<String>) -> () =>
     |c| c.meeting_retry(meeting_id, steps, provider_id, model));

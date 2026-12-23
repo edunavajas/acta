@@ -78,6 +78,10 @@ impl DataLayout {
     pub fn manifest_path(&self, id: MeetingId) -> PathBuf {
         self.meeting_dir(id).join(MANIFEST_FILE)
     }
+    /// Todo el audio de la reunión (segmentos y pistas unidas).
+    pub fn audio_dir(&self, id: MeetingId) -> PathBuf {
+        self.meeting_dir(id).join("audio")
+    }
     pub fn track_dir(&self, id: MeetingId, track: Track) -> PathBuf {
         self.meeting_dir(id).join("audio").join(track.as_str())
     }

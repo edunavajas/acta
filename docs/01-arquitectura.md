@@ -415,7 +415,7 @@ Esquema completo en `crates/acta-store/migrations/0001_init.sql`. Ya se aplica y
 | `vec_chunks`, `vec_meetings` | vec0 `float[384] distance_metric=cosine` | cambiar de modelo obliga a una migración nueva |
 | `embedding_meta`, `settings`, `chat_threads`, `chat_messages`, `llm_runs` | | `settings['app']` guarda el JSON de `Settings` |
 
-Migraciones `0003` y `0004`: `meetings.favourite`, `groups.favourite`, `meetings.last_opened_at`, `meetings.last_used_at` y `meetings.cleanup_keep` (§16).
+Migraciones `0003` y `0004`: `meetings.favourite`, `groups.favourite`, `meetings.last_opened_at`, `meetings.last_used_at` y `meetings.cleanup_keep` (§16). `0009`: `meetings.audio_deleted_at` (§16).
 
 Búsqueda híbrida:
 
@@ -475,7 +475,7 @@ Tabla completa de comandos: `crates/acta-core/src/api/commands.rs` (documentaci�
 |---|---|
 | Sesión | `session_get_state`, `session_start{app?}`, `session_pause`, `session_resume`, `session_stop`, `session_dismiss`, `prompt_answer{promptId, answer}`, `capture_manual` (todos devuelven `SessionSnapshot`, salvo `capture_manual`) |
 | Reuniones | `meetings_list{query}`, `meeting_get{id}`, `meeting_update{id, title}`, `meeting_delete{id}`, `meeting_trim{id, end}`, `meeting_set_favourite{id, favourite}`, `meeting_reprocess{request}`, `speaker_rename{meetingId, speakerId, displayName, remember}`, `action_item_set_done{id, done}`, `capture_delete{id}` |
-| Limpieza | `cleanup_suggestions`, `cleanup_delete{ids}`, `cleanup_keep{ids}` (§16) |
+| Limpieza | `cleanup_suggestions`, `cleanup_delete{ids}`, `cleanup_keep{ids}`, `audio_delete{ids}`, `audio_purge_preview{olderThanDays}` (§16) |
 | Modelo local | `local_llm_status`, `local_llm_download{modelId}`, `local_llm_cancel{modelId}`, `local_llm_delete{modelId}`, `local_llm_test{modelId}` (§15) |
 | Grupos | `groups_list`, `group_create`, `group_update`, `group_delete`, `group_set_favourite{id, favourite}`, `group_add_meeting`, `group_remove_meeting`, `group_suggestions_list`, `group_suggestions_refresh`, `group_suggestion_accept`, `group_suggestion_dismiss` |
 | Búsqueda y chat | `search{query}`, `chat_threads_list`, `chat_thread_create`, `chat_thread_delete`, `chat_messages_list`, `chat_send{threadId, text, providerId?, model?}` (proveedor y modelo solo para esa respuesta; devuelve `ChatSendResult` y luego llegan `chat:delta`) |
@@ -648,3 +648,13 @@ Los motivos que se enseñan: antigüedad, nunca usada o sin usar desde hace N d�
 - La UI enseña un aviso que se puede cerrar («Recordármelo más tarde»: calla una semana, `cleanup.snoozedUntil`) y una hoja de revisión para elegir, mantener o borrar con confirmación.
 - `cleanup_delete` borra filas, índice y carpeta (audio, capturas, transcript), dice cuánto libera y **se salta siempre las favoritas** aunque se le pidan. acta nunca borra por su cuenta.
 - Ajustes › General › Limpieza: activar o desactivar y elegir la antigüedad.
+
+### Borrar solo el audio
+
+Vale para una reunión (diálogo de eliminar), para varias (hoja de reuniones antiguas) y para «las de más de N días» (Ajustes › General › Audio antiguo), a mano o automático (`cleanup.audioAfterDays`, `null` = apagado, como sale de fábrica).
+
+- Se borra la carpeta `audio/` y las ventanas WAV del directo, y se apunta `meetings.audio_deleted_at`. Se conservan el manifiesto, la transcripción, el acta, las capturas y el índice.
+- Exige reunión `ready` (o `failed` con transcripción). Si no hay texto, se rechaza: el audio sería lo único que queda.
+- Por antigüedad nunca entran las favoritas, las de un grupo favorito ni las que no tienen palabras (`library::cleanup::audio_purge_due`).
+- Sin audio, `meeting_trim` se rechaza y `meeting_reprocess` solo admite `summarizing`, `indexing` y `pruningCaptures` (`ProcessingStep::WITHOUT_AUDIO`), así que el transcript no se puede perder. La UI quita el reproductor, el recorte y la descarga del audio.
+- El automático corre al minuto de abrir la app y cada 6 h.

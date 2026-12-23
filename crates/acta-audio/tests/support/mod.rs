@@ -349,6 +349,7 @@ impl MeetingStore for FakeStore {
             error_provider: None,
             error_model: None,
             user_note: None,
+            audio_deleted_at: None,
         };
         lock(&self.meetings).insert(m.id, meeting.clone());
         Ok(meeting)

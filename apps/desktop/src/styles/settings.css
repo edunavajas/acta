@@ -114,3 +114,10 @@
   .badge-x:active { transform: none; }
   @starting-style { .save-bar, .token, .chip-suggest, .app-chip, .app-list-step { transform: none; } }
 }
+
+.row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}

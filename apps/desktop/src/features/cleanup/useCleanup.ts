@@ -10,6 +10,8 @@ export interface Cleanup {
   reload(): void;
   later(): void;
   remove(ids: string[]): Promise<CleanupResult>;
+  /** Borra solo el audio: la reunión sigue, con su transcripción. */
+  removeAudio(ids: string[]): Promise<CleanupResult>;
   keep(ids: string[]): Promise<void>;
 }
 
@@ -43,6 +45,14 @@ export function useCleanup(onChanged?: () => void): Cleanup {
     },
     [api, reload, onChanged],
   );
+  const removeAudio = useCallback(
+    async (ids: string[]) => {
+      const result = await api.audioDelete(ids);
+      reload();
+      return result;
+    },
+    [api, reload],
+  );
   const keep = useCallback(
     async (ids: string[]) => {
       await api.cleanupKeep(ids);
@@ -53,5 +63,5 @@ export function useCleanup(onChanged?: () => void): Cleanup {
 
   const count = suggestions?.candidates.length ?? 0;
   const snoozed = snoozedUntil != null && snoozedUntil > Date.now();
-  return { suggestions, showBanner: count > 0 && !snoozed, reload, later, remove, keep };
+  return { suggestions, showBanner: count > 0 && !snoozed, reload, later, remove, removeAudio, keep };
 }

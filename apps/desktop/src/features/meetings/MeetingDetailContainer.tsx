@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Citation, LiveSegment, LlmOverride, MeetingDetail, ProcessingStep, Settings, VoiceprintSummary } from "../../api";
 import { useApi, useApiEvent } from "../../app/ApiContext";
 import { ChevronLeft, FolderOpen, Pencil, Scissors, Trash2, TriangleAlert, X } from "lucide-react";
-import { formatDay, formatDuration, formatTime, platformLabel } from "../../shared/format";
+import { formatSize } from "../cleanup/reasons";
+import { formatDate, formatDay, formatDuration, formatTime, platformLabel } from "../../shared/format";
 import { CopyButton } from "../../shared/ui/CopyButton";
 import { StarButton } from "../../shared/ui/Star";
 import { AvatarStack, Badge, EmptyState, IconButton, PlatformIcon, Tabs, errorMessage, type TabDef } from "../../shared/ui/ui";
@@ -133,6 +134,7 @@ function Body({ meetingId, initialSeekMs, onBack, onOpenMeeting, detail, voicepr
   useApiEvent("capture:saved", (c) => c.meetingId === meetingId && void reload());
 
   const { meeting } = detail;
+  const audioDeleted = meeting.audioDeletedAt != null;
   const run = async (f: () => Promise<unknown>) => {
     try {
       setActionError(null);
@@ -186,20 +188,23 @@ function Body({ meetingId, initialSeekMs, onBack, onOpenMeeting, detail, voicepr
               meetingId={meeting.id}
               hasText={hasTranscript || liveSegments.length > 0}
               hasAudio={!!detail.audio.mix}
+              audioDeleted={audioDeleted}
               onResult={(r) => {
                 setActionError("error" in r ? r.error : null);
                 setNotice("ok" in r && r.ok ? r.ok : null);
               }}
             />
             <StarButton className="star-glass" on={meeting.favourite} name={meeting.title} size={17} onToggle={(f) => void run(() => api.meetingSetFavourite(meeting.id, f))} />
-            <IconButton
-              label="Recortar reunión"
-              variant="glass"
-              disabled={!detail.audio.mix || (meeting.status !== "ready" && meeting.status !== "failed")}
-              onClick={() => setTrimming(true)}
-            >
-              <Scissors size={15} strokeWidth={1.9} aria-hidden />
-            </IconButton>
+            {audioDeleted ? null : (
+              <IconButton
+                label="Recortar reunión"
+                variant="glass"
+                disabled={!detail.audio.mix || (meeting.status !== "ready" && meeting.status !== "failed")}
+                onClick={() => setTrimming(true)}
+              >
+                <Scissors size={15} strokeWidth={1.9} aria-hidden />
+              </IconButton>
+            )}
             <IconButton
               label="Eliminar reunión"
               variant="glass"
@@ -274,8 +279,13 @@ function Body({ meetingId, initialSeekMs, onBack, onOpenMeeting, detail, voicepr
             error={meeting.error}
             llm={minutesLlm}
             loadProviders={() => api.llmProvidersAvailable()}
-            onRetry={(llm) => retry(hasTranscript ? RESUME_STEPS : null, llm)}
+            onRetry={(llm) => retry(hasTranscript || audioDeleted ? RESUME_STEPS : null, llm)}
           />
+          {audioDeleted ? (
+            <p className="muted audio-deleted-note">
+              Audio borrado el {formatDate(meeting.audioDeletedAt!)}. La transcripción, el acta y las capturas siguen aquí.
+            </p>
+          ) : null}
           <MeetingNote key={meeting.id} saved={meeting.userNote} onSave={(note) => void run(() => api.meetingSetNote(meeting.id, note))} />
           {actionError ? <p role="alert" className="inline-error">{actionError}</p> : null}
           {notice ? <p role="status" className="muted">{notice}</p> : null}
@@ -341,9 +351,11 @@ function Body({ meetingId, initialSeekMs, onBack, onOpenMeeting, detail, voicepr
           ) : null}
         </div>
       </article>
-      <div className="player-dock">
-        <AudioPlayer key={audioVersion} version={audioVersion} activity={activity} durationMs={meeting.duration} />
-      </div>
+      {audioDeleted ? null : (
+        <div className="player-dock">
+          <AudioPlayer key={audioVersion} version={audioVersion} activity={activity} durationMs={meeting.duration} />
+        </div>
+      )}
       {trimming ? (
         <TrimMeetingDialog
           duration={meeting.duration}
@@ -365,6 +377,15 @@ function Body({ meetingId, initialSeekMs, onBack, onOpenMeeting, detail, voicepr
           processing={meeting.status === "processing"}
           onClose={() => setConfirmingDelete(false)}
           onDelete={() => api.meetingDelete(meeting.id)}
+          onDeleteAudio={
+            player.hasAudio && !audioDeleted && (meeting.status === "ready" || (meeting.status === "failed" && hasTranscript))
+              ? async () => {
+                  const r = await api.audioDelete([meeting.id]);
+                  await reload();
+                  setNotice(`Audio borrado: has liberado ${formatSize(r.freedBytes)}.`);
+                }
+              : undefined
+          }
           onDeleted={onBack}
         />
       ) : null}

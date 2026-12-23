@@ -106,6 +106,21 @@ describe("sugerencia de limpieza de reuniones antiguas", () => {
     expect(await screen.findByText("Tienes 1 reunión antigua que quizá ya no necesites")).toBeInTheDocument();
   });
 
+  it("puede borrar solo el audio de varias: las reuniones se quedan", async () => {
+    const { api, controls, a, b } = setup();
+    const purge = vi.spyOn(api, "audioDelete");
+    const sheet = await openSheet();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Borrar solo el audio" }));
+    const confirm = within(sheet).getByRole("alertdialog", { name: "Confirmar el borrado" });
+    expect(within(confirm).getByText(/Se conservan la transcripción, el acta y las capturas/)).toBeInTheDocument();
+    expect(purge).not.toHaveBeenCalled();
+    await userEvent.click(within(confirm).getByRole("button", { name: "Borrar solo el audio" }));
+    expect(await within(sheet).findByText("Se ha borrado el audio de 2 reuniones")).toBeInTheDocument();
+    expect(purge).toHaveBeenCalledExactlyOnceWith([a.detail.meeting.id, b.detail.meeting.id]);
+    expect(controls.state.meetings).toHaveLength(3);
+    expect(controls.state.meetings.filter((m) => m.meeting.audioDeletedAt != null)).toHaveLength(2);
+  });
+
   it("cancelar la confirmación no borra nada", async () => {
     const { controls } = setup();
     const sheet = await openSheet();
@@ -185,6 +200,48 @@ describe("Ajustes › General › Limpieza", () => {
     expect(screen.queryByRole("combobox", { name: "Antigüedad para sugerir" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
     await waitFor(() => expect(controls.state.settings.cleanup.enabled).toBe(false));
+  });
+});
+
+describe("Ajustes › General › Audio antiguo", () => {
+  async function general() {
+    const stale = old("Vieja", 200, 1).detail;
+    stale.audio = { mic: null, system: null, mix: "/m/mix.wav" };
+    const mock = createMockApi({ meetings: [stale] });
+    render(
+      <ApiProvider api={mock.api}>
+        <SettingsContainer />
+      </ApiProvider>,
+    );
+    await screen.findByRole("region", { name: "General" });
+    return mock;
+  }
+
+  it("nace apagado y, al encenderlo, guarda los días elegidos", async () => {
+    const { controls } = await general();
+    const auto = screen.getByRole("checkbox", { name: "Borrarlo automáticamente" });
+    expect(auto).not.toBeChecked();
+    expect(controls.state.settings.cleanup.audioAfterDays).toBeNull();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Antigüedad del audio" }), "30");
+    await userEvent.click(auto);
+    await userEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(controls.state.settings.cleanup.audioAfterDays).toBe(30));
+  });
+
+  it("borra a mano el de más de N días, con confirmación y diciendo lo liberado", async () => {
+    const { controls } = await general();
+    expect(await screen.findByText("1 reunión, 100 MB.")).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Antigüedad del audio" }), "365");
+    expect(await screen.findByText("No hay audio tan antiguo.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Borrar audio…" })).toBeDisabled();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Antigüedad del audio" }), "90");
+    await screen.findByText("1 reunión, 100 MB.");
+    await userEvent.click(screen.getByRole("button", { name: "Borrar audio…" }));
+    expect(controls.state.meetings[0]!.meeting.audioDeletedAt ?? null).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Borrar el audio de 1 reunión" }));
+    expect(await screen.findByText("Audio de 1 reunión borrado. Has liberado 100 MB.")).toBeInTheDocument();
+    expect(controls.state.meetings[0]!.meeting.audioDeletedAt).not.toBeNull();
+    expect(controls.state.meetings).toHaveLength(1);
   });
 });
 

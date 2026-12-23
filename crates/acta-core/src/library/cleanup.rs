@@ -11,6 +11,10 @@
 //! 4. Ya no está grabando ni procesando.
 //!
 //! Nunca se borra nada sola: esto solo produce la lista que el usuario revisa.
+//!
+//! Aparte está el **borrado solo del audio** ([`audio_purge_due`]): conserva
+//! transcripción, acta y capturas, y puede ser automático si el usuario lo
+//! enciende (`CleanupSettings::audio_after_days`, apagado de serie).
 
 use super::model::MeetingStatus;
 use crate::ids::MeetingId;
@@ -139,6 +143,26 @@ pub struct CleanupResult {
     pub freed_bytes: u64,
 }
 
+/// ¿Se puede borrar el audio de esta reunión por antigüedad («las de más de N
+/// días», a mano o automático)? Solo si ya hay transcripción que conservar:
+/// sin palabras, el audio es lo único que queda de la reunión. Las favoritas y
+/// las de un grupo con estrella se respetan siempre.
+pub fn audio_purge_due(f: &MeetingCleanupFacts, older_than_days: u32, now: UnixMs) -> bool {
+    f.status == MeetingStatus::Ready
+        && f.word_count > 0
+        && !f.favourite
+        && !f.in_favourite_group
+        && now.since(f.started_at) >= i64::from(older_than_days.max(1)) * DAY_MS
+}
+
+/// Lo que se liberaría borrando el audio de las reuniones de más de N días.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AudioPurgePreview {
+    pub meeting_ids: Vec<MeetingId>,
+    pub total_bytes: u64,
+}
+
 /// Orden de la hoja de revisión: primero las que tienen más motivos (cortas,
 /// vacías, fallidas) y, a igualdad, las más antiguas.
 pub fn sort_candidates(candidates: &mut [CleanupCandidate]) {
@@ -245,6 +269,31 @@ mod tests {
         assert!(r.contains(&CleanupReason::Short { duration_ms: 45_000 }));
         assert!(r.contains(&CleanupReason::LittleContent { words: 12 }));
         assert!(r.contains(&CleanupReason::Failed));
+    }
+
+    #[test]
+    fn audio_can_go_by_age_only_when_there_is_a_transcript_to_keep() {
+        assert!(audio_purge_due(&old_meeting(), 120, NOW));
+        assert!(!audio_purge_due(&old_meeting(), 121, NOW), "aún no tiene edad");
+        let protect: [fn(&mut MeetingCleanupFacts); 5] = [
+            |f| f.favourite = true,
+            |f| f.in_favourite_group = true,
+            |f| f.word_count = 0,
+            |f| f.status = MeetingStatus::Failed,
+            |f| f.status = MeetingStatus::Processing,
+        ];
+        for p in protect {
+            let mut f = old_meeting();
+            p(&mut f);
+            assert!(!audio_purge_due(&f, 30, NOW), "{f:?}");
+        }
+        // Abrirla, tener tareas o «Mantener» protegen la reunión, no su audio.
+        let mut f = old_meeting();
+        (f.last_opened_at, f.my_open_tasks, f.keep) = (Some(NOW), 2, true);
+        assert!(audio_purge_due(&f, 30, NOW));
+        // Un 0 guardado a mano nunca borra lo de hoy.
+        f.started_at = UnixMs(NOW.0 - 3_600_000);
+        assert!(!audio_purge_due(&f, 0, NOW));
     }
 
     #[test]

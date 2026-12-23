@@ -418,6 +418,8 @@ export interface Meeting {
   errorModel?: string | null;
   /** Nota personal del usuario («nota para mí»): privada, va al LLM como contexto y sale en el acta en su sección. */
   userNote?: string | null;
+  /** Cuándo se borró solo el audio (transcripción, acta y capturas siguen). */
+  audioDeletedAt?: UnixMs | null;
 }
 
 export interface MeetingSummary {
@@ -517,6 +519,12 @@ export interface CleanupResult {
   /** No se borraron: favoritas, en grabación o ya inexistentes. */
   skipped: MeetingId[];
   freedBytes: number;
+}
+
+/** Audio que se liberaría de las reuniones de más de N días. Nunca favoritas ni sin transcripción. */
+export interface AudioPurgePreview {
+  meetingIds: MeetingId[];
+  totalBytes: number;
 }
 
 export interface GroupSuggestion {
@@ -856,6 +864,8 @@ export interface Settings {
     minAgeDays: number;
     /** «Recordármelo más tarde»: el aviso no vuelve hasta esta fecha. */
     snoozedUntil: UnixMs | null;
+    /** Borrar solo el audio pasados estos días (`null` = apagado, de serie). */
+    audioAfterDays: number | null;
   };
   /** Aviso de versión nueva (consulta diaria a GitHub, sin datos tuyos). */
   updates: {

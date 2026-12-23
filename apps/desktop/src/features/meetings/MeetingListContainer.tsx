@@ -104,6 +104,7 @@ export function MeetingListContainer({ onOpen }: { onOpen: (id: string) => void 
         suggestions={cleanup.suggestions}
         onClose={() => setReviewing(false)}
         onDelete={cleanup.remove}
+        onDeleteAudio={cleanup.removeAudio}
         onKeep={cleanup.keep}
         onLater={cleanup.later}
         onOpenMeeting={(id) => {

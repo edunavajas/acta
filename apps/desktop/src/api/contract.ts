@@ -76,6 +76,8 @@ export const COMMANDS = {
   cleanupSuggestions: "cleanup_suggestions",
   cleanupDelete: "cleanup_delete",
   cleanupKeep: "cleanup_keep",
+  audioDelete: "audio_delete",
+  audioPurgePreview: "audio_purge_preview",
   localLlmStatus: "local_llm_status",
   localLlmDownload: "local_llm_download",
   localLlmCancel: "local_llm_cancel",
@@ -201,6 +203,10 @@ export interface ActaApi {
   cleanupDelete(ids: T.MeetingId[]): Promise<T.CleanupResult>;
   /** «Mantener»: esas reuniones no se vuelven a sugerir. */
   cleanupKeep(ids: T.MeetingId[]): Promise<void>;
+  /** Borra SOLO el audio; conserva transcripción, acta y capturas. */
+  audioDelete(ids: T.MeetingId[]): Promise<T.CleanupResult>;
+  /** Qué audio se liberaría de las reuniones de más de `olderThanDays` días. */
+  audioPurgePreview(olderThanDays: number): Promise<T.AudioPurgePreview>;
 
   // búsqueda y chat
   search(query: T.SearchQuery): Promise<T.SearchHit[]>;

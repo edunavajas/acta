@@ -18,6 +18,8 @@
 //! | `cleanup_suggestions` | — | `CleanupSuggestions` (vacío si están apagadas) |
 //! | `cleanup_delete` | `{ ids }` | `CleanupResult` (nunca borra favoritas) |
 //! | `cleanup_keep` | `{ ids }` | `null` («Mantener»: no se vuelven a sugerir) |
+//! | `audio_delete` | `{ ids }` | `CleanupResult` (solo el audio; conserva transcripción, acta y capturas) |
+//! | `audio_purge_preview` | `{ olderThanDays }` | `AudioPurgePreview` (nunca favoritas) |
 //! | `meeting_reprocess` | `{ request: ReprocessRequest }` | `null` |
 //! | `speaker_rename` | `{ meetingId, speakerId, displayName, remember }` | `null` |
 //! | `action_item_set_done` | `{ id, done }` | `null` |
@@ -151,6 +153,8 @@ pub mod command_names {
     pub const CLEANUP_SUGGESTIONS: &str = "cleanup_suggestions";
     pub const CLEANUP_DELETE: &str = "cleanup_delete";
     pub const CLEANUP_KEEP: &str = "cleanup_keep";
+    pub const AUDIO_DELETE: &str = "audio_delete";
+    pub const AUDIO_PURGE_PREVIEW: &str = "audio_purge_preview";
     // Ola 4 (`api::live`).
     pub const MEETING_RETRY: &str = "meeting_retry";
     pub const LLM_PROVIDERS_AVAILABLE: &str = "llm_providers_available";

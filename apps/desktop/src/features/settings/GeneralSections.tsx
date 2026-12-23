@@ -6,6 +6,7 @@ import { ChipsInput } from "../../shared/ui/ChipsInput";
 import { Avatar, Button, Disclosure, PlatformIcon, Segmented, Select } from "../../shared/ui/ui";
 import { MEETING_PRESETS, PLATFORM_OPTIONS, guessRule } from "./appRules";
 import { dictationApps } from "./dictationApps";
+import { AudioCleanup } from "./AudioCleanup";
 import { Field, Group, Row, Section, StepperRow, ToggleRow } from "./fields";
 import { languageOptions } from "./languages";
 
@@ -151,6 +152,8 @@ export function GeneralSection({ user, cleanup, onCleanup, transcription, titles
           </Row>
         ) : null}
       </Group>
+
+      <AudioCleanup cleanup={cleanup} onCleanup={onCleanup} />
 
       {onReplayOnboarding ? (
         <Group title="Primeros pasos">

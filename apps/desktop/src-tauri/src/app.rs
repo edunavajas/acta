@@ -362,6 +362,110 @@ impl AppCore {
         Ok(result)
     }
 
+    // ------------------------------------------------------------------
+    // Borrar solo el audio (la transcripción, el acta y las capturas se quedan)
+    // ------------------------------------------------------------------
+
+    /// Qué audio se borraría de las reuniones de más de `older_than_days` días.
+    pub async fn audio_purge_preview(&self, older_than_days: u32) -> PortResult<AudioPurgePreview> {
+        let now = self.clock.now();
+        let mut preview = AudioPurgePreview::default();
+        for f in self.store.cleanup_facts().await? {
+            if !audio_purge_due(&f, older_than_days, now) {
+                continue;
+            }
+            let bytes = crate::system::dir_size(self.layout.audio_dir(f.id)).await;
+            if bytes > 0 {
+                preview.meeting_ids.push(f.id);
+                preview.total_bytes += bytes;
+            }
+        }
+        Ok(preview)
+    }
+
+    /// Borra solo el audio de las reuniones elegidas. Una que falle no corta
+    /// las demás; si solo se pidió una, su error llega tal cual al usuario.
+    pub async fn audio_delete(&self, ids: Vec<MeetingId>) -> PortResult<CleanupResult> {
+        let single = ids.len() == 1;
+        let mut result = CleanupResult::default();
+        for id in ids {
+            match self.delete_audio_of(id).await {
+                Ok(bytes) => {
+                    result.deleted.push(id);
+                    result.freed_bytes += bytes;
+                }
+                Err(e) if single => return Err(e),
+                Err(e) => {
+                    tracing::warn!(%id, "no se pudo borrar el audio: {e}");
+                    result.skipped.push(id);
+                }
+            }
+        }
+        Ok(result)
+    }
+
+    async fn delete_audio_of(&self, id: MeetingId) -> PortResult<u64> {
+        let _claim = TrimClaim::take(&self.trimming, id, "Espera a que termine la operación en curso para borrar el audio.")?;
+        let meeting = self.store.get_meeting(id).await?.ok_or_else(|| PortError::NotFound("No existe esa reunión.".into()))?;
+        let has_text = self.store.get_transcript(id).await?.is_some_and(|t| !t.utterances.is_empty());
+        match meeting.status {
+            MeetingStatus::Ready => {}
+            MeetingStatus::Failed if has_text => {}
+            MeetingStatus::Failed => {
+                return Err(PortError::InvalidInput(
+                    "Esta reunión no llegó a transcribirse: sin el audio no quedaría nada de ella. Reintenta el procesado o bórrala entera.".into(),
+                ));
+            }
+            _ => return Err(PortError::InvalidInput("Espera a que la reunión termine de grabarse y procesarse.".into())),
+        }
+        // Un reproceso aún en cola leería un audio que ya no está.
+        self.supervisor.cancel_processing(id).await?;
+        let dir = self.layout.audio_dir(id);
+        let bytes = crate::system::dir_size(dir.clone()).await;
+        match tokio::fs::remove_dir_all(&dir).await {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+        // Ventanas de audio temporales del directo.
+        for wav in [
+            self.layout.live_window_wav(id, acta_core::recording::Track::Mic),
+            self.layout.live_window_wav(id, acta_core::recording::Track::System),
+            self.layout.live_diarize_wav(id),
+        ] {
+            let _ = tokio::fs::remove_file(wav).await;
+        }
+        let at = meeting.audio_deleted_at.unwrap_or_else(|| self.clock.now());
+        let m = self.store.patch_meeting(id, MeetingPatch { audio_deleted_at: Some(Some(at)), ..MeetingPatch::default() }).await?;
+        self.emit(event_names::MEETING_UPDATED, &MeetingUpdated { meeting_id: id, status: m.status, title: m.title });
+        Ok(bytes)
+    }
+
+    /// Borrado automático del audio antiguo. Solo si el usuario lo encendió en
+    /// Ajustes; `None` = apagado o nada que borrar.
+    pub async fn audio_auto_purge(&self) -> PortResult<Option<CleanupResult>> {
+        let Some(days) = self.settings().cleanup.audio_after_days else { return Ok(None) };
+        let ids = self.audio_purge_preview(days).await?.meeting_ids;
+        if ids.is_empty() {
+            return Ok(None);
+        }
+        let mut result = CleanupResult::default();
+        for id in ids {
+            match self.delete_audio_of(id).await {
+                Ok(bytes) => {
+                    result.deleted.push(id);
+                    result.freed_bytes += bytes;
+                }
+                Err(e) => {
+                    tracing::warn!(%id, "borrado automático del audio: {e}");
+                    result.skipped.push(id);
+                }
+            }
+        }
+        tracing::info!(reuniones = result.deleted.len(), bytes = result.freed_bytes, "audio de más de {days} días borrado (Ajustes › Limpieza)");
+        Ok(Some(result))
+    }
+
     pub async fn cleanup_keep(&self, ids: Vec<MeetingId>) -> PortResult<()> {
         for id in ids {
             match self.store.set_cleanup_keep(id, true).await {
@@ -442,6 +546,9 @@ impl AppCore {
         if !matches!(meeting.status, MeetingStatus::Ready | MeetingStatus::Failed) {
             return Err(PortError::InvalidInput("Espera a que la reunión termine de grabarse y procesarse.".into()));
         }
+        if meeting.audio_deleted_at.is_some() {
+            return Err(PortError::InvalidInput("El audio de esta reunión se borró: ya no se puede recortar.".into()));
+        }
         // Un reproceso de esta reunión aún en cola leería el audio a medio cortar.
         self.supervisor.cancel_processing(id).await?;
         let layout = self.layout.clone();
@@ -466,9 +573,21 @@ impl AppCore {
         self.supervisor.reprocess(id, vec![])
     }
 
-    pub async fn meeting_reprocess(&self, request: ReprocessRequest) -> PortResult<()> {
-        if self.store.get_meeting(request.meeting_id).await?.is_none() {
-            return Err(PortError::NotFound("No existe esa reunión.".into()));
+    pub async fn meeting_reprocess(&self, mut request: ReprocessRequest) -> PortResult<()> {
+        let meeting = self
+            .store
+            .get_meeting(request.meeting_id)
+            .await?
+            .ok_or_else(|| PortError::NotFound("No existe esa reunión.".into()))?;
+        // Sin audio solo se rehace lo que parte del texto: nunca se toca el transcript.
+        if meeting.audio_deleted_at.is_some() {
+            if request.steps.is_empty() {
+                request.steps = ProcessingStep::WITHOUT_AUDIO.to_vec();
+            }
+            request.steps.retain(|s| ProcessingStep::WITHOUT_AUDIO.contains(s));
+            if request.steps.is_empty() {
+                return Err(PortError::InvalidInput("El audio de esta reunión se borró: ya no se puede volver a transcribir.".into()));
+            }
         }
         let _claim =
             TrimClaim::take(&self.trimming, request.meeting_id, "Espera a que termine la operación en curso; después se reprocesa.")?;

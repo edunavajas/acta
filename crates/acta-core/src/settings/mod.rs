@@ -69,11 +69,14 @@ pub struct CleanupSettings {
     pub min_age_days: u32,
     /// «Recordármelo más tarde»: el aviso no vuelve hasta esta fecha.
     pub snoozed_until: Option<crate::time::UnixMs>,
+    /// Borrar solo el audio de las reuniones de más de estos días (conserva
+    /// transcripción, acta y capturas). `None` = apagado, como sale de fábrica.
+    pub audio_after_days: Option<u32>,
 }
 
 impl Default for CleanupSettings {
     fn default() -> Self {
-        Self { enabled: true, min_age_days: 90, snoozed_until: None }
+        Self { enabled: true, min_age_days: 90, snoozed_until: None, audio_after_days: None }
     }
 }
 

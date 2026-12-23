@@ -141,6 +141,56 @@ describe("MeetingDetailContainer", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("borra solo el audio: conserva el texto y quita el reproductor, el recorte y la descarga del audio", async () => {
+    const { api, controls, d, onBack, container } = setup();
+    const purge = vi.spyOn(api, "audioDelete");
+    const remove = vi.spyOn(api, "meetingDelete");
+    expect(await screen.findByRole("group", { name: "Reproductor" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Eliminar reunión" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Borrar solo el audio" }));
+
+    expect(await screen.findByText(/^Audio borrado el .* siguen aquí\.$/)).toBeInTheDocument();
+    expect(await screen.findByText("Audio borrado: has liberado 100 MB.")).toBeInTheDocument();
+    expect(purge).toHaveBeenCalledExactlyOnceWith([d.meeting.id]);
+    expect(remove).not.toHaveBeenCalled();
+    expect(onBack).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Reproductor" })).not.toBeInTheDocument();
+    expect(container.querySelector(".player-dock")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Recortar reunión" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Descargar" }));
+    expect(screen.queryByRole("menuitem", { name: "Audio (.wav)" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Transcripción (.txt)" })).toBeEnabled();
+    // El acta y la transcripción siguen.
+    expect(screen.getByText("Se revisó el plan del trimestre.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Transcript" }));
+    expect(screen.getByRole("button", { name: /Yo envío el presupuesto/ })).toBeInTheDocument();
+    expect(controls.state.meetings[0]!.transcript.utterances.length).toBeGreaterThan(0);
+    // Y ya no se vuelve a ofrecer.
+    await userEvent.click(screen.getByRole("button", { name: "Eliminar reunión" }));
+    expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Borrar solo el audio" })).not.toBeInTheDocument();
+  });
+
+  it("sin audio, reintentar nunca pide volver a transcribir", async () => {
+    const { api } = setup((d) => {
+      d.meeting = { ...d.meeting, status: "failed", error: "Falló el resumen", audioDeletedAt: 1_700_000_000_000 };
+      d.audio = { mic: null, system: null, mix: null };
+    });
+    const retry = vi.spyOn(api, "meetingRetry");
+    await userEvent.click(await screen.findByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(retry).toHaveBeenCalled());
+    expect(retry.mock.calls[0]![0].steps).toEqual(["summarizing", "indexing", "pruningCaptures"]);
+  });
+
+  it("si falló sin transcripción no ofrece borrar solo el audio: no quedaría nada", async () => {
+    setup((d) => {
+      d.meeting = { ...d.meeting, status: "failed", error: "x" };
+      d.transcript = { ...d.transcript, utterances: [] };
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Eliminar reunión" }));
+    expect(within(screen.getByRole("dialog")).queryByRole("button", { name: "Borrar solo el audio" })).not.toBeInTheDocument();
+  });
+
   it("mantiene el foco dentro de la confirmación", async () => {
     setup();
     await userEvent.click(await screen.findByRole("button", { name: "Eliminar reunión" }));
@@ -151,6 +201,8 @@ describe("MeetingDetailContainer", () => {
     expect(confirm).toHaveFocus();
     await userEvent.tab();
     expect(cancel).toHaveFocus();
+    await userEvent.tab();
+    expect(within(dialog).getByRole("button", { name: "Borrar solo el audio" })).toHaveFocus();
     await userEvent.tab();
     expect(confirm).toHaveFocus();
     await userEvent.tab();

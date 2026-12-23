@@ -207,6 +207,17 @@ pub fn run() {
             forward_events(handle.clone(), core.clone());
             // Aviso de versión nueva: a los 30 s y luego cada 24 h (nunca mientras grabas).
             updates::spawn_loop(core.updates.clone(), core.clone(), core.clock.clone());
+            // Borrar solo el audio antiguo, si el usuario lo encendió: al minuto y cada 6 h.
+            let purge_core = core.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                loop {
+                    if let Err(e) = purge_core.audio_auto_purge().await {
+                        tracing::warn!("borrado automático del audio: {e}");
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
+                }
+            });
             // El modelo local se descarga de memoria cuando lleva un rato sin uso.
             let idle_core = core.clone();
             tauri::async_runtime::spawn(async move {
@@ -282,6 +293,8 @@ pub fn run() {
             commands::cleanup_suggestions,
             commands::cleanup_delete,
             commands::cleanup_keep,
+            commands::audio_delete,
+            commands::audio_purge_preview,
             commands::meeting_reprocess,
             commands::meeting_retry,
             commands::meeting_search_transcript,
