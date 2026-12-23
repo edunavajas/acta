@@ -141,7 +141,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
             libpipewire-0.3-dev libdbus-1-dev libssl-dev clang patchelf xvfb \
-            at-spi2-core pipewire wireplumber sway swaybg xdg-desktop-portal xdg-desktop-portal-wlr
+            at-spi2-core pipewire pipewire-bin wireplumber xdg-desktop-portal python3-dbus python3-gi \
+            gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-pipewire
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -201,7 +202,7 @@ jobs:
         run: dbus-run-session -- xvfb-run -s "-screen 0 1280x800x24" cargo test --locked -p acta-linux -- --ignored --nocapture the_names_of_a_meeting
 
       - name: Capturas en Wayland por el portal
-        run: dbus-run-session -- scripts/e2e/wayland.sh cargo test --locked -p acta-linux -- --ignored --nocapture the_desktop_hands_over
+        run: dbus-run-session -- scripts/e2e/portal.sh cargo test --locked -p acta-linux -- --ignored --nocapture the_desktop_hands_over
 
   windows-paquete:
     runs-on: windows-latest

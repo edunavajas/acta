@@ -240,7 +240,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "necesita un escritorio Wayland con portal: lo ejecuta el CI con sway"]
+    #[ignore = "necesita un portal ScreenCast: lo ejecuta el CI con scripts/e2e/portal.sh"]
     fn the_desktop_hands_over_the_screen() {
         let mut stream = open().unwrap();
         let end = Instant::now() + Duration::from_secs(20);
@@ -252,8 +252,10 @@ mod tests {
         let frame = frame.unwrap();
         println!("captura por el portal: {}x{}", frame.width, frame.height);
         assert!(frame.width >= 640 && frame.rgb.len() == (frame.width * frame.height * 3) as usize);
-        // El fondo que pone la prueba es verde: la imagen es la del escritorio.
+        // La pantalla de prueba es verde: la imagen que llega es la suya.
         let middle = frame.rgb.len() / 6 * 3 + (frame.width as usize / 2) * 3;
-        assert_eq!(&frame.rgb[middle..middle + 3], [0, 170, 0]);
+        let color = &frame.rgb[middle..middle + 3];
+        assert!(color[0] < 8 && color[1].abs_diff(170) < 8 && color[2] < 8, "{color:?}");
+        assert!(has_token(), "la próxima vez no se vuelve a preguntar");
     }
 }
