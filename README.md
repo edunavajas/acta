@@ -165,9 +165,9 @@ Lanza los guards, `cargo check`, clippy, los tests de Rust, `swift build`, `tsc`
 
 ## Estado
 
-Versión **0.1.4**, en desarrollo. La versión distribuida es para macOS. El audio en Windows está en fase experimental.
+Versión **0.1.4**, en desarrollo. La versión distribuida es para macOS.
 
-En Windows, la grabación manual usa el micrófono y captura todo lo que suena por la salida predeterminada en otra pista. Con un PID se captura ese proceso y sus hijos. Con varios PID se captura la mezcla completa de la salida predeterminada y queda registrado en el log. La detección de reuniones, la transcripción, la separación de voces, las capturas de pantalla, la gestión de permisos, los nombres automáticos siguen pendientes. El instalador se crea sin firmar (`tauri.bundle.windows.conf.json`) y todavía no se publica. Para probarlo en desarrollo, coloca `acta-win.exe` junto a la app o indica su ruta con `ACTA_WIN_SIDECAR`. La grabación está comprobada en Windows Server con una tarjeta de sonido virtual: micrófono y audio de un proceso. Falta comprobar con una tarjeta real la captura de toda la salida.
+En Windows y Linux ya se detectan reuniones, se graba el micrófono y las apps en pistas separadas, se transcribe en local, se separan voces y se guardan capturas. El CI crea el instalador NSIS, el AppImage y el `.deb`, sin firmar, y todavía no se publican. Cada sistema tiene sus límites (sobre todo Wayland): están en [la arquitectura](docs/01-arquitectura.md#lo-que-windows-y-linux-no-permiten) y en Ajustes → Permisos.
 
 ## Licencia
 
