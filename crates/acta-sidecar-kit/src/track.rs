@@ -12,10 +12,26 @@ use crate::protocol::{
     TrackStateName,
 };
 
+type TapSink = SyncSender<(TrackName, Vec<i16>)>;
+
+/// Quien escucha el audio en directo (`asr.live.start`). Si va lento, pierde
+/// audio la transcripción en directo, nunca la grabación.
+static TAP: Mutex<Option<TapSink>> = Mutex::new(None);
+
+pub fn set_tap(sink: Option<TapSink>) {
+    *crate::lock(&TAP) = sink;
+}
+
+fn tap(track: TrackName, samples: &[i16]) {
+    if let Some(sink) = crate::lock(&TAP).as_ref() {
+        let _ = sink.try_send((track, samples.to_vec()));
+    }
+}
+
 /// Ensamblador y salida de una pista, compartidos con el control de parada.
-pub(crate) struct TrackIo {
+pub struct TrackIo {
     out: Mutex<Option<SyncSender<Outgoing>>>,
-    pub(crate) track: TrackName,
+    pub track: TrackName,
     assembler: Mutex<FrameAssembler>,
     /// Frames de `audio.frame` perdidos porque el escritor se atrasó; se
     /// reportan juntos en el próximo `audio.overrun` que consiga pasar.
@@ -39,27 +55,27 @@ const FILL_LEAVE_MS: u128 = 50;
 /// El loopback de WASAPI no entrega paquetes si no suena nada. Sin rellenar ese
 /// hueco, la pista del sistema quedaría más corta que la del micrófono y los
 /// minutos dejarían de coincidir.
-pub(crate) struct SilenceClock {
+pub struct SilenceClock {
     origin: Instant,
     emitted: u64,
 }
 
 impl SilenceClock {
-    pub(crate) fn new(now: Instant) -> Self {
+    pub fn new(now: Instant) -> Self {
         Self { origin: now, emitted: 0 }
     }
 
     /// Cuenta desde ahora (al empezar o al volver de una pausa).
-    pub(crate) fn restart(&mut self, now: Instant) {
+    pub fn restart(&mut self, now: Instant) {
         *self = Self::new(now);
     }
 
-    pub(crate) fn sent(&mut self, samples: usize) {
+    pub fn sent(&mut self, samples: usize) {
         self.emitted += samples as u64;
     }
 
     /// Muestras de silencio que faltan para ir a la par que el reloj.
-    pub(crate) fn missing(&self, now: Instant) -> usize {
+    pub fn missing(&self, now: Instant) -> usize {
         let rate = u128::from(OUTPUT_SAMPLE_RATE);
         let expected = now.saturating_duration_since(self.origin).as_millis() * rate / 1_000;
         let lag = expected.saturating_sub(u128::from(self.emitted));
@@ -71,7 +87,7 @@ impl SilenceClock {
 }
 
 /// Etiqueta de la pista para los mensajes de stderr.
-pub(crate) fn track_label(track: TrackName) -> &'static str {
+pub fn track_label(track: TrackName) -> &'static str {
     match track {
         TrackName::Mic => "mic",
         TrackName::System => "system",
@@ -79,7 +95,7 @@ pub(crate) fn track_label(track: TrackName) -> &'static str {
 }
 
 impl TrackIo {
-    pub(crate) fn new(out: SyncSender<Outgoing>, track: TrackName, frame_ms: u32) -> Arc<Self> {
+    pub fn new(out: SyncSender<Outgoing>, track: TrackName, frame_ms: u32) -> Arc<Self> {
         Arc::new(Self {
             out: Mutex::new(Some(out)),
             track,
@@ -102,7 +118,7 @@ impl TrackIo {
 
     /// Encola muestras emitidas como frames. Devuelve `false` si el cliente ya
     /// no lee (canal cerrado): el hilo de captura debe parar.
-    pub(crate) fn push(&self, samples: &[i16]) -> bool {
+    pub fn push(&self, samples: &[i16]) -> bool {
         let mut assembler = self
             .assembler
             .lock()
@@ -110,6 +126,7 @@ impl TrackIo {
         if self.closed.load(Ordering::Relaxed) {
             return false;
         }
+        tap(self.track, samples);
         for frame in assembler.push(samples) {
             if !self.send_frame(frame) {
                 return false;
@@ -162,13 +179,13 @@ impl TrackIo {
             Delivery::Full => {
                 self.dropped.fetch_add(dropped, Ordering::Relaxed);
                 eprintln!(
-                    "acta-win: pista {}: el canal esta lleno: {dropped} frames perdidos esperan al proximo audio.overrun",
+                    "sidecar: pista {}: el canal esta lleno: {dropped} frames perdidos esperan al proximo audio.overrun",
                     track_label(self.track)
                 );
             }
             Delivery::Closed => {
                 eprintln!(
-                    "acta-win: pista {}: capture cerrado sin poder reportar {dropped} frames perdidos",
+                    "sidecar: pista {}: capture cerrado sin poder reportar {dropped} frames perdidos",
                     track_label(self.track)
                 );
             }
@@ -189,7 +206,7 @@ impl TrackIo {
 
     /// Pausa: olvida el parcial sin emitir. La línea temporal no avanza, así
     /// que reanudar sigue donde quedó el audio emitido (mac: `discard`).
-    pub(crate) fn discard(&self) {
+    pub fn discard(&self) {
         self.assembler
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -220,13 +237,31 @@ impl TrackIo {
         drop(self.out.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take());
     }
 
+    /// La pista ha cambiado de dispositivo sin parar (se desconectó, o cambió
+    /// el predeterminado del sistema).
+    pub fn device_changed(&self, device_uid: Option<String>, device_name: Option<String>, reason: &str) {
+        let track = match self.track {
+            TrackName::Mic => crate::wire::TrackName::Mic,
+            TrackName::System => crate::wire::TrackName::System,
+        };
+        let event = crate::wire::Event::AudioDeviceChanged(crate::wire::AudioDeviceChangedEvent {
+            track,
+            device_uid,
+            device_name,
+            reason: reason.to_owned(),
+        });
+        if let Some(out) = crate::lock(&self.out).as_ref() {
+            let _ = out.try_send(protocol::wire_event(&event));
+        }
+    }
+
     /// Fallo de la pista: se reporta, la sesión sigue viva (mac: failed).
-    pub(crate) fn fail(&self, message: String) {
+    pub fn fail(&self, message: String) {
         let _assembler = self.assembler.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.closed.load(Ordering::Relaxed) || self.failed.swap(true, Ordering::Relaxed) {
             return;
         }
-        eprintln!("acta-win: pista {}: {message}", track_label(self.track));
+        eprintln!("sidecar: pista {}: {message}", track_label(self.track));
         self.flush_dropped();
         let _ = self.try_send(EventOut::AudioTrackState(AudioTrackStateEvent {
             track: self.track,
@@ -236,7 +271,7 @@ impl TrackIo {
     }
 }
 
-pub(crate) fn stop_tracks(tracks: Vec<(thread::JoinHandle<()>, Arc<TrackIo>)>, deadline: Instant) {
+pub fn stop_tracks(tracks: Vec<(thread::JoinHandle<()>, Arc<TrackIo>)>, deadline: Instant) {
     for (worker, track) in tracks {
         while !worker.is_finished() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(5));
@@ -323,7 +358,7 @@ mod tests {
     fn event_data(outgoing: Outgoing) -> EventOut {
         match outgoing {
             Outgoing::Event(line) => line.event,
-            Outgoing::Response(_) => panic!("respuesta inesperada"),
+            Outgoing::Response(_) | Outgoing::Wire(_) => panic!("respuesta inesperada"),
         }
     }
 

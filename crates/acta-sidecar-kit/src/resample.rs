@@ -4,13 +4,13 @@ use crate::assemble::OUTPUT_SAMPLE_RATE as SAMPLE_RATE;
 /// de un sample de origen. Se conserva la última muestra para interpolar
 /// también entre el último sample de un paquete y el primero del siguiente.
 #[derive(Default)]
-pub(crate) struct Resampler {
+pub struct Resampler {
     phase: u64,
     previous: Option<f32>,
 }
 
 impl Resampler {
-    pub(crate) fn convert(
+    pub fn convert(
         &mut self,
         bytes: &[u8],
         src_rate: u32,

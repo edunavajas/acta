@@ -1,0 +1,33 @@
+[package]
+name = "acta-linux"
+description = "Sidecar de Linux: audio por PulseAudio/PipeWire, detección de reuniones, AT-SPI, capturas en X11 y Wayland y voz en local, con el mismo protocolo que acta-mac."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "acta-linux"
+path = "src/main.rs"
+
+[features]
+default = ["speech", "portal"]
+speech = ["acta-sidecar-kit/speech"]
+# Capturas en Wayland. Enlaza con libpipewire-0.3 del sistema.
+portal = ["dep:ashpd", "dep:pipewire"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+acta-sidecar-kit = { workspace = true }
+anyhow = { workspace = true }
+dirs = { workspace = true }
+futures = { workspace = true }
+pulseaudio = { workspace = true }
+x11rb = { workspace = true }
+zbus = { workspace = true }
+ashpd = { workspace = true, optional = true }
+pipewire = { workspace = true, optional = true }
+
+[lints]
+workspace = true

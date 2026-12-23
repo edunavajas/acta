@@ -1,9 +1,9 @@
-//! Espejo local del protocolo sidecar ⇄ Rust v1: solo el subconjunto que este
-//! sidecar implementa (`hello`, `shutdown`, `capture.*`). Las formas exactas
+//! Protocolo sidecar ⇄ Rust v1 en la parte del sidecar: los tipos del audio
+//! (`hello`, `shutdown`, `capture.*`) y el envoltorio del resto de comandos,
+//! que usan los tipos del contrato ([`crate::wire`]). Las formas exactas
 //! (nombres de campos, etiquetas, códigos de error) vienen de
 //! `crates/acta-mac-bridge/src/protocol.rs` y `docs/01-arquitectura.md` §4:
-//! nada se inventa aquí. Duplicar el módulo es transitorio: dónde vive el
-//! módulo compartido lo decide T13.
+//! nada se inventa aquí.
 //!
 //! Transporte: JSON por líneas (UTF-8, `\n`), una línea ≤ `MAX_LINE_BYTES`.
 //! - stdin  (Rust → sidecar): `{"id":7,"cmd":"capture.start","args":{...}}`
@@ -27,9 +27,7 @@ pub struct HelloArgs {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MicArgs {
     pub enabled: bool,
-    /// `null` = dispositivo por defecto. La selección de dispositivo no está
-    /// implementada en Windows todavía: si llega un valor se responde
-    /// `unsupported` (queda dicho, nunca en silencio).
+    /// `null` = dispositivo por defecto.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_uid: Option<String>,
 }
@@ -67,9 +65,9 @@ pub enum ParsedRequest {
     CapturePause { id: u64 },
     CaptureResume { id: u64 },
     CaptureStop { id: u64 },
-    /// Comando que existe en el protocolo v1 pero el sidecar de Windows no
-    /// implementa todavía.
-    NotImplementedYet { id: u64, cmd: String },
+    CaptureRetarget { id: u64, pids: Vec<i32>, bundle_ids: Vec<String> },
+    /// Los demás comandos del protocolo v1: los atienden los servicios.
+    Service { id: u64, cmd: String, command: Box<crate::wire::Command> },
     /// Comando que no existe en el protocolo v1.
     Unknown { id: u64, cmd: String },
     /// Línea corrupta o con argumentos que no encajan: se responde
@@ -77,17 +75,15 @@ pub enum ParsedRequest {
     BadLine { id: Option<u64> },
 }
 
-/// Comandos del protocolo v1 que este sidecar no implementa (y por qué no hay
-/// que inventarse otro mensaje): la lista se mantiene a mano con el
-/// `Command` del contrato.
-const NOT_IMPLEMENTED: &[&str] = &[
+/// Comandos del protocolo v1 que atienden los servicios. Sirve para distinguir
+/// un comando que no existe de uno con argumentos que no encajan.
+const SERVICE_COMMANDS: &[&str] = &[
     "permissions.status",
     "permissions.request",
     "devices.list",
     "apps.list",
     "detect.start",
     "detect.stop",
-    "capture.retarget",
     "speakers.watch",
     "speakers.unwatch",
     "screen.start",
@@ -139,10 +135,20 @@ pub fn parse_request(line: &str) -> ParsedRequest {
         "capture.pause" => ParsedRequest::CapturePause { id },
         "capture.resume" => ParsedRequest::CaptureResume { id },
         "capture.stop" => ParsedRequest::CaptureStop { id },
-        cmd if NOT_IMPLEMENTED.contains(&cmd) => ParsedRequest::NotImplementedYet {
-            id,
-            cmd: raw.cmd,
+        "capture.retarget" => match serde_json::from_value::<crate::wire::CaptureRetargetArgs>(args) {
+            Ok(a) => ParsedRequest::CaptureRetarget { id, pids: a.pids, bundle_ids: a.bundle_ids },
+            Err(_) => ParsedRequest::BadLine { id: Some(id) },
         },
+        cmd if SERVICE_COMMANDS.contains(&cmd) => {
+            let mut value = serde_json::json!({ "cmd": cmd });
+            if !args.is_null() {
+                value["args"] = args;
+            }
+            match serde_json::from_value::<crate::wire::Command>(value) {
+                Ok(command) => ParsedRequest::Service { id, cmd: raw.cmd, command: Box::new(command) },
+                Err(_) => ParsedRequest::BadLine { id: Some(id) },
+            }
+        }
         cmd => ParsedRequest::Unknown { id, cmd: cmd.to_owned() },
     }
 }
@@ -283,6 +289,8 @@ pub struct ResponseLine {
 pub enum Outgoing {
     Response(ResponseLine),
     Event(EventLine),
+    /// Cualquier otro evento del contrato, ya en JSON.
+    Wire(serde_json::Value),
 }
 
 impl Outgoing {
@@ -321,6 +329,14 @@ pub fn error_response(id: u64, code: ErrorCode, message: impl Into<String>) -> O
         result: None,
         error: Some(ProtocolError { code, message: message.into() }),
     })
+}
+
+/// Evento del contrato que no es de audio (`detect.signal`, `job.progress`...).
+pub fn wire_event(event: &crate::wire::Event) -> Outgoing {
+    let mut value = serde_json::to_value(event).unwrap_or_else(|_| serde_json::json!({}));
+    value["type"] = "event".into();
+    value["ts"] = now_unix_ms().into();
+    Outgoing::Wire(value)
 }
 
 pub fn event(event: EventOut) -> Outgoing {
@@ -391,15 +407,52 @@ mod tests {
     }
 
     #[test]
-    fn known_but_unimplemented_command_is_flagged() {
+    fn service_commands_arrive_with_the_contract_type() {
         let line = r#"{"id":5,"cmd":"devices.list"}"#;
         match parse_request(line) {
-            ParsedRequest::NotImplementedYet { id, cmd } => {
+            ParsedRequest::Service { id, cmd, command } => {
                 assert_eq!(id, 5);
                 assert_eq!(cmd, "devices.list");
+                assert_eq!(*command, crate::wire::Command::DevicesList);
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn every_command_of_the_contract_is_understood() {
+        use crate::wire::{Command, Request};
+        let commands = [
+            Command::PermissionsStatus,
+            Command::AppsList,
+            Command::DetectStop,
+            Command::SpeakersUnwatch,
+            Command::ScreenStop,
+            Command::ClipboardStop,
+            Command::AsrLiveStop,
+            Command::ModelsStatus,
+            Command::SystemProfile,
+        ];
+        for command in commands {
+            let line = serde_json::to_string(&Request { id: 1, command: command.clone() }).expect("ser");
+            match parse_request(&line) {
+                ParsedRequest::Service { command: parsed, .. } => assert_eq!(*parsed, command),
+                other => panic!("{line}: {other:?}"),
+            }
+        }
+        assert!(matches!(
+            parse_request(r#"{"id":2,"cmd":"models.download","args":{"nope":1}}"#),
+            ParsedRequest::BadLine { id: Some(2) }
+        ));
+    }
+
+    #[test]
+    fn wire_events_have_the_shape_the_client_reads() {
+        let line = wire_event(&crate::wire::Event::Log(crate::wire::LogEvent { level: "info".into(), message: "hola".into() }))
+            .to_line()
+            .expect("ser");
+        let parsed: crate::wire::Incoming = serde_json::from_str(&line).expect("de");
+        assert!(matches!(parsed, crate::wire::Incoming::Event(e) if matches!(e.event, crate::wire::Event::Log(_))));
     }
 
     #[test]

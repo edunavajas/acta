@@ -15,8 +15,10 @@ members = [
   "crates/acta-llm",
   "crates/acta-mac-bridge",
   "crates/acta-win-bridge",
+  "crates/acta-sidecar-kit",
   "apps/desktop/src-tauri",
   "sidecars/acta-win",
+  "sidecars/acta-linux",
 ]
 
 [workspace.package]
@@ -35,6 +37,7 @@ acta-store = { path = "crates/acta-store" }
 acta-llm = { path = "crates/acta-llm" }
 acta-mac-bridge = { path = "crates/acta-mac-bridge" }
 acta-win-bridge = { path = "crates/acta-win-bridge" }
+acta-sidecar-kit = { path = "crates/acta-sidecar-kit" }
 
 # --- base ---
 serde = { version = "1.0.228", features = ["derive"] }
@@ -74,11 +77,43 @@ windows = { version = "0.62", features = [
   # manifiesto, GetVersionExW miente y devolvería 6.2).
   "Wdk_System_SystemServices",
   "Win32_System_SystemInformation",
+  # Detección, ventanas, capturas, UI Automation, apps y permisos (acta-win).
+  "Win32_Devices_FunctionDiscovery",
+  "Win32_Globalization",
+  "Win32_Graphics_Dwm",
+  "Win32_Graphics_Gdi",
+  "Win32_Security_Authentication_Identity",
+  "Win32_Storage_FileSystem",
+  "Win32_Storage_Xps",
+  "Win32_System_DataExchange",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_UI_Accessibility",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_WindowsAndMessaging",
 ] }
 # La macro `#[implement]` de windows-rs expande rutas `::windows_core::…`, así
 # que el crate que la usa necesita la dependencia directa. Misma pila (0.62),
 # ya presente en el lock como dependencia transitiva del propio `windows`.
 windows-core = { version = "0.62", default-features = false, features = ["std"] }
+
+# --- sidecars de Windows y Linux ---
+# Transcripción, voces y VAD en local (Apache-2.0). Enlaza onnxruntime estático.
+sherpa-onnx = "2.0.4"
+# Descarga de los modelos de voz con reanudación (rustls: sin OpenSSL que empaquetar).
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+arboard = { version = "3.7", default-features = false, features = ["image-data", "wayland-data-control"] }
+
+# acta-linux. PulseAudio en Rust puro (también lo habla PipeWire), X11, D-Bus
+# (AT-SPI) y, para Wayland, el portal ScreenCast con PipeWire (MIT todos).
+pulseaudio = "0.3.2"
+x11rb = { version = "0.14", features = ["composite"] }
+zbus = { version = "5", features = ["blocking-api"] }
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "screencast"] }
+pipewire = "0.10.1"
 
 # --- storage + search (WP2) ---
 # rusqlite "bundled" compila SQLite con FTS5 activado.
@@ -103,7 +138,7 @@ tauri-build = { version = "2.5", features = [] }
 tauri-plugin-opener = "2.5"
 auto-launch = "0.6"
 tauri-nspanel = "2.1"
-keyring = { version = "3.6", features = ["apple-native", "windows-native"] }
+keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 
 # --- tests ---
 tempfile = "3.23"

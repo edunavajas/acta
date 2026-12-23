@@ -55,13 +55,7 @@ fn resolve_system(override_pids: &[i32], system: SystemTarget) -> SystemArgs {
             tracing::warn!("puente temporal de PID: el audio del sistema usa los PID de ACTA_WIN_PIDS o de with_system_pids");
         });
     }
-    if !system.bundle_ids.is_empty() {
-        tracing::warn!(
-            "se descartan los bundle_ids {:?}: Windows usa los PID o la salida por defecto",
-            system.bundle_ids
-        );
-    }
-    SystemArgs { enabled: true, pids, bundle_ids: vec![] }
+    SystemArgs { enabled: true, pids, bundle_ids: system.bundle_ids }
 }
 
 #[derive(Debug, Default)]
@@ -407,10 +401,8 @@ impl AudioSource for WinAudioSource {
 
     async fn retarget(&self, system: SystemTarget) -> PortResult<()> {
         let resolved = resolve_system(&self.system_pids_override, system);
-        // La llamada al sidecar VA PRIMERO: el sidecar de Windows aún no
-        // implementa `capture.retarget` (responde `unsupported`, lo fijan los
-        // tests de `session.rs`), así que hoy el `retarget` falla SIEMPRE. Si
-        // se mutara antes, un retarget fallido dejaría en el estado guardado
+        // La llamada al sidecar VA PRIMERO: puede fallar (sin captura en curso o
+        // sin pista del sistema). Si se mutara antes, un retarget fallido dejaría en el estado guardado
         // los PIDs nuevos y una recaptura posterior (tras un reinicio del
         // sidecar) repetiría `capture.start` con PIDs que nunca llegaron a
         // capturarse. Por eso los args guardados solo cambian tras el éxito y
@@ -484,8 +476,7 @@ while ($true) {
   } elseif ($cmd -eq 'capture.start') {
     $reply += '"ok":true,"result":{"started_at_unix_ms":1700000000000,"mic_device":"fake","system_pids":[1]}}'
   } elseif ($cmd -eq 'capture.retarget') {
-    # Como el sidecar real: capture.retarget aun no esta soportado y responde
-    # "unsupported" SIN morir (lo fijan los tests de session.rs).
+    # Un fallo cualquiera del sidecar, que responde sin morir.
     $reply += '"ok":false,"error":{"code":"unsupported","message":"fake: sin capture.retarget"}}'
   } elseif ($cmd -eq 'shutdown') {
     [Console]::Out.WriteLine($reply + '"ok":true,"result":{}}')
@@ -709,8 +700,7 @@ exit 0
             .unwrap();
         assert_eq!(pids_after(&recaptured), vec![1],
             "un retarget fallido NO debía cambiar los PIDs guardados");
-        assert!(recaptured.contains("\"bundle_ids\":[]"),
-            "los bundle_ids no vuelven al sidecar: {recaptured}");
+        assert!(recaptured.contains("com.microsoft.teams2"), "los bundle_ids también se repiten: {recaptured}");
 
         source.stop().await.unwrap();
         client.shutdown().await.unwrap();
@@ -797,9 +787,9 @@ exit 0
     }
 
     #[test]
-    fn pids_are_kept_and_bundle_ids_discarded() {
+    fn pids_and_bundle_ids_are_kept() {
         let args = resolve_system(&[], target(true, &[10, 11], &["com.microsoft.teams2"]));
-        assert_eq!(args, SystemArgs { enabled: true, pids: vec![10, 11], bundle_ids: vec![] });
+        assert_eq!(args, SystemArgs { enabled: true, pids: vec![10, 11], bundle_ids: vec!["com.microsoft.teams2".into()] });
     }
 
     #[test]
@@ -812,8 +802,8 @@ exit 0
     }
 
     #[test]
-    fn no_pids_uses_the_default_output() {
+    fn no_pids_lets_the_sidecar_find_the_app() {
         let args = resolve_system(&[], target(true, &[], &["com.microsoft.teams2"]));
-        assert_eq!(args, SystemArgs { enabled: true, pids: vec![], bundle_ids: vec![] });
+        assert_eq!(args, SystemArgs { enabled: true, pids: vec![], bundle_ids: vec!["com.microsoft.teams2".into()] });
     }
 }
