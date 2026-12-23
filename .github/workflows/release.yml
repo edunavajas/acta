@@ -4,7 +4,9 @@ name: release
 # y deja el cask de Homebrew actualizado en Casks/acta.rb de este mismo repo.
 # A mano (workflow_dispatch) solo compila y sube el .zip como artefacto: sirve de ensayo, no publica nada.
 #
-# La app se empaqueta SIN FIRMAR ni notarizar, igual que scripts/install-mac.sh.
+# La app se compila sin firma (--no-sign), igual que con scripts/install-mac.sh, y después se firma aquí con
+# el certificado autofirmado de acta: siempre el mismo, para que macOS conserve los permisos al actualizar.
+# No está notarizada. Secretos: ACTA_SIGN_P12_BASE64 y ACTA_SIGN_P12_PASSWORD. Sin ellos, el workflow falla.
 # Guía completa: docs/RELEASING.md
 on:
   push:
@@ -14,11 +16,26 @@ on:
 permissions:
   contents: write
 
+env:
+  # Huella SHA-1 del certificado «acta Self-Signed». Es pública y va dentro del requisito de firma:
+  # si cambia, macOS trata acta como otra app y todo el mundo tiene que volver a dar los permisos.
+  ACTA_SIGN_SHA1: 9bdc6052a2c586867fb49493373f11ab1e62b4e2
+
 jobs:
   build:
     runs-on: macos-26
     timeout-minutes: 90
     steps:
+      # Lo primero: sin certificado no se publica nada, y es mejor saberlo antes de compilar.
+      - name: Comprobar que están los secretos de firma
+        env:
+          HAY_SECRETOS: ${{ secrets.ACTA_SIGN_P12_BASE64 != '' && secrets.ACTA_SIGN_P12_PASSWORD != '' }}
+        run: |
+          if [[ "$HAY_SECRETOS" != "true" ]]; then
+            echo "::error::Faltan los secretos ACTA_SIGN_P12_BASE64 y ACTA_SIGN_P12_PASSWORD: no se compila ni se publica sin firmar"
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
@@ -38,7 +55,7 @@ jobs:
       - name: Herramientas
         run: brew install ripgrep
 
-      - name: Guards (nada firma, nada lanza procesos sin supervisar)
+      - name: Guards (ni los scripts ni el código firman, nada lanza procesos sin supervisar)
         run: scripts/guards.sh
 
       - name: Versión
@@ -81,6 +98,104 @@ jobs:
           fi
           echo "APP=$APP" >> "$GITHUB_ENV"
 
+      # Los secretos solo existen en este paso. El llavero es temporal y se borra más abajo pase lo que pase.
+      - name: Importar el certificado en un llavero temporal
+        shell: bash
+        env:
+          P12_BASE64: ${{ secrets.ACTA_SIGN_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.ACTA_SIGN_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          LLAVERO="$RUNNER_TEMP/acta-firma.keychain-db"
+          P12="$RUNNER_TEMP/acta-firma.p12"
+          trap 'rm -f "$P12"' EXIT
+          CLAVE="$(/usr/bin/openssl rand -hex 32)"
+          echo "::add-mask::$CLAVE"
+          printf '%s' "$P12_BASE64" | base64 --decode > "$P12"
+          security create-keychain -p "$CLAVE" "$LLAVERO"
+          security set-keychain-settings -lut 3600 "$LLAVERO"
+          security unlock-keychain -p "$CLAVE" "$LLAVERO"
+          security import "$P12" -k "$LLAVERO" -P "$P12_PASSWORD" -T /usr/bin/codesign > /dev/null
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$CLAVE" "$LLAVERO" > /dev/null
+          # macOS 26 solo encuentra la identidad si el llavero está en la lista de búsqueda: con --keychain no basta.
+          # Al borrar el llavero, macOS lo quita también de la lista.
+          LISTA=()
+          while IFS= read -r otro; do LISTA+=("$otro"); done < <(security list-keychains -d user | sed -e 's/^ *"//' -e 's/"$//')
+          security list-keychains -d user -s "$LLAVERO" ${LISTA[@]+"${LISTA[@]}"}
+          IDENTIDADES="$(security find-identity -p codesigning "$LLAVERO" | tr '[:upper:]' '[:lower:]')"
+          if [[ "$IDENTIDADES" != *"$ACTA_SIGN_SHA1"* ]]; then
+            echo "::error::El certificado de los secretos no es el de la huella $ACTA_SIGN_SHA1"
+            exit 1
+          fi
+
+      # De dentro afuera, sin --deep, sin firma ad hoc y sin hardened runtime (sin notarización no aporta
+      # y obligaría a declarar entitlements para el micrófono).
+      - name: Firmar acta.app
+        shell: bash
+        run: |
+          set -euo pipefail
+          firmar() { # $1 = ruta, resto = opciones extra
+            local ruta="$1"; shift
+            codesign --force --sign "$ACTA_SIGN_SHA1" --keychain "$RUNNER_TEMP/acta-firma.keychain-db" \
+              --timestamp=none "$@" "$ruta"
+          }
+          requisito() { echo "designated => identifier \"$1\" and certificate leaf = H\"$ACTA_SIGN_SHA1\""; }
+
+          while IFS= read -r -d '' lib; do
+            firmar "$lib"
+          done < <(find "$APP/Contents" -depth \( -type f -name '*.dylib' -o -type d -name '*.framework' \) -print0)
+
+          SIDECAR=com.edunavajas.acta.sidecar
+          firmar "$APP/Contents/MacOS/acta-mac" --identifier "$SIDECAR" -r="$(requisito "$SIDECAR")"
+          BUNDLE=com.edunavajas.acta
+          firmar "$APP" --identifier "$BUNDLE" -r="$(requisito "$BUNDLE")"
+
+      - name: Borrar el llavero temporal
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/acta-firma.p12"
+          if [[ -e "$RUNNER_TEMP/acta-firma.keychain-db" ]]; then
+            security delete-keychain "$RUNNER_TEMP/acta-firma.keychain-db"
+          fi
+
+      - name: Verificar la firma
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/verificar-firma.sh" <<'EOF'
+          #!/usr/bin/env bash
+          # Uso: verificar-firma.sh <acta.app>. Falla si la firma no es exactamente la esperada.
+          set -euo pipefail
+          APP="$1"
+          fallo() { echo "::error::$*"; exit 1; }
+
+          comprobar() { # $1 = ruta, $2 = identificador
+            local esperado requisito detalle
+            esperado="designated => identifier \"$2\" and certificate leaf = H\"$ACTA_SIGN_SHA1\""
+            requisito="$(codesign -d -r- "$1" 2>/dev/null)"
+            detalle="$(codesign -dvvv "$1" 2>&1)"
+            printf '%s\n%s\n\n' "$detalle" "$requisito"
+            [[ "$requisito" == "$esperado" ]] || fallo "Requisito inesperado en $1: $requisito"
+            [[ "$detalle" == *"Identifier=$2"$'\n'* ]] || fallo "Identificador inesperado en $1"
+          }
+
+          codesign --verify --strict --verbose=2 "$APP" || fallo "codesign --verify no da por buena $APP"
+          comprobar "$APP/Contents/MacOS/acta-mac" com.edunavajas.acta.sidecar
+          comprobar "$APP" com.edunavajas.acta
+          [[ "$(codesign -dvvv "$APP" 2>&1)" =~ Info\.plist\ entries=[0-9]+ ]] || fallo "Info.plist no está vinculado a la firma"
+
+          # Ningún binario del bundle puede quedarse con la firma ad hoc del enlazador.
+          while IFS= read -r -d '' binario; do
+            [[ "$(file -b "$binario")" == *Mach-O* ]] || continue
+            detalle="$(codesign -dvvv "$binario" 2>&1)" || fallo "Sin firma: $binario"
+            [[ "$detalle" != *"Signature=adhoc"* ]] || fallo "Firma ad hoc: $binario"
+            [[ "$detalle" == *"Authority=acta Self-Signed"* ]] || fallo "Firmado con otro certificado: $binario"
+          done < <(find "$APP" -type f -print0)
+          echo "Firma correcta: $APP"
+          EOF
+          bash "$RUNNER_TEMP/verificar-firma.sh" "$APP"
+
       - name: Comprimir y calcular el hash
         id: pack
         run: |
@@ -89,6 +204,13 @@ jobs:
           shasum -a 256 "$NAME" | awk '{print $1}' > "$NAME.sha256"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "sha256=$(cat "$NAME.sha256")" >> "$GITHUB_OUTPUT"
+
+      - name: Verificar la firma dentro del zip
+        shell: bash
+        run: |
+          DIR="$(mktemp -d "$RUNNER_TEMP/zip.XXXXXX")"
+          ditto -x -k "${{ steps.pack.outputs.name }}" "$DIR"
+          bash "$RUNNER_TEMP/verificar-firma.sh" "$DIR/acta.app"
 
       - name: Generar el cask de Homebrew
         run: |

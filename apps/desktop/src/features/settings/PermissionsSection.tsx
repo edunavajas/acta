@@ -24,7 +24,7 @@ export const PERMISSION_WHY: Record<PermissionKind, string> = {
   screenRecording: "Para las capturas de la pantalla compartida.",
   accessibility:
     OS === "macos"
-      ? "Para ver en Teams quién está hablando y poner nombres en el transcript. Tras actualizar, si no funciona: quita acta de la lista con «−» y vuelve a añadirla (la app no va firmada)."
+      ? "Para ver en Teams quién está hablando y poner nombres en el transcript. Si está activado y no funciona, quita acta de la lista con «−» y vuelve a concederlo."
       : "Para ver en Teams quién está hablando y poner nombres en el transcript.",
   automation: "Para saber si la pestaña del navegador es una llamada de Meet.",
 };
@@ -130,7 +130,9 @@ export function PermissionsSection({ permissions, onRequest, onOpen, onRefresh, 
             </li>
           ))}
         </ul>
-        {OS === "macos" ? <p className="group-foot">{say("El estado se actualiza solo al volver de Ajustes del Sistema. Algunos permisos (grabación de pantalla) piden reiniciar acta para aplicarse. Tras actualizar acta, macOS a veces guarda el permiso de la versión anterior: quita acta de la lista con «−» y vuelve a añadirla (la app no va firmada).")}</p> : null}
+        {OS === "macos" ? (
+          <p className="group-foot">El estado se actualiza solo al volver de Ajustes del Sistema. Algunos permisos (grabación de pantalla) piden reiniciar acta para aplicarse. Al actualizar se conservan, porque las versiones publicadas llevan la misma firma desde la 0.1.5. Si vienes de la 0.1.4 o anterior, o compilas acta tú (va sin firma), macOS puede guardar el permiso de la copia anterior: quita acta de la lista con «−», concédelo otra vez aquí y reinicia acta.</p>
+        ) : null}
       </div>
       <SystemLimits />
       <div className="cluster">

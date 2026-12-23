@@ -476,17 +476,30 @@ fn screen_permission_warning_stays_until_granted_and_then_clears() {
     assert!(m.tick(T0.plus_ms(950), None).is_empty());
 }
 
-/// Si en Ajustes ya aparece activado (app sin firmar reinstalada: macOS
-/// guarda el permiso de la versión anterior), el aviso dice cómo arreglarlo.
+/// Si en Ajustes ya aparece activado (macOS guarda el permiso de la 0.1.4 o
+/// anterior, o de una copia sin firma), el aviso dice cómo arreglarlo. Las
+/// releases van firmadas desde la 0.1.5: no puede decir que acta no lo está.
 #[test]
 #[cfg_attr(not(target_os = "macos"), ignore = "el texto habla de los permisos de macOS; el de los demás: warnings_elsewhere…")]
-fn screen_permission_warning_explains_the_stale_grant_after_reinstalling() {
+fn permission_warnings_explain_the_stale_grant() {
+    for (kind, activado) in [(PermissionKind::ScreenRecording, "si ya está activado"), (PermissionKind::Accessibility, "si ya está activada")] {
+        let mut m = monitor();
+        m.on_permission_missing(kind, T0);
+        let w = m.tick(T0.plus_ms(10), None);
+        let msg = &w.iter().find(|w| matches!(w.issue, HealthIssue::PermissionMissing { .. })).expect("aviso").message;
+        assert!(msg.contains(activado), "{msg}");
+        assert!(msg.contains("quita acta"), "{msg}");
+        assert!(msg.contains("0.1.4 o anterior"), "{msg}");
+        assert!(!msg.contains("no va firmada"), "{msg}");
+    }
+}
+
+#[test]
+fn screen_permission_warning_says_it_retries() {
     let mut m = monitor();
     m.on_permission_missing(PermissionKind::ScreenRecording, T0);
     let w = m.tick(T0.plus_ms(10), None);
     let msg = &w.iter().find(|w| matches!(w.issue, HealthIssue::PermissionMissing { .. })).expect("aviso").message;
-    assert!(msg.contains("si ya está activado"), "{msg}");
-    assert!(msg.contains("quita acta"), "{msg}");
     assert!(msg.contains("reintenta"), "{msg}");
 }
 

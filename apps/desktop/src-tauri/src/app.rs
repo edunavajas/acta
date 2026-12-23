@@ -207,7 +207,7 @@ impl AppCore {
     }
 
     /// Micro y audio del sistema resueltos ANTES de empezar. Tras reinstalar
-    /// (cdhash nuevo) macOS vuelve a preguntar; si la captura arranca con el
+    /// una copia sin firma (cdhash nuevo) macOS vuelve a preguntar; si la captura arranca con el
     /// diálogo abierto, la HAL se queda bloqueada, la pastilla dice «Grabando
     /// 00:00» y la reunión sale vacía. Aquí se pregunta primero y, si el
     /// usuario dice que no, no se crea ninguna reunión.

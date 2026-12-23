@@ -1,17 +1,19 @@
 # Publicar una release de acta
 
-acta se publica como un `.zip` con `acta.app` **sin firmar ni notarizar**, en una GitHub Release, y un cask de Homebrew en un tap propio apunta a ese zip. Todo lo hace `.github/workflows/release.yml` al empujar un tag.
+acta se publica como un `.zip` con `acta.app`, **con firma propia (certificado autofirmado) y sin notarizar**, en una GitHub Release, y un cask de Homebrew en un tap propio apunta a ese zip. Todo lo hace `.github/workflows/release.yml` al empujar un tag.
 
 ## Una sola vez, antes de la primera release
 
 1. **Licencia.** Hecho: GPL-3.0-or-later (`LICENSE`, `Cargo.toml` y `package.json`).
 2. **Repo público.** Quien instale por Homebrew descarga el zip sin autenticarse, así que las releases tienen que ser públicas.
 
+3. **Certificado de firma.** Hecho: los secretos `ACTA_SIGN_P12_BASE64` y `ACTA_SIGN_P12_PASSWORD` del repo (ver [Firma](#firma)).
+
 No hace falta crear un repo aparte para Homebrew: este mismo repo es el tap (el cask vive en `Casks/acta.rb`). Ver más abajo.
 
 ## Publicar
 
-1. Sube la versión en **tres** sitios (tienen que coincidir): `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/package.json` y `version` en `Cargo.toml`.
+1. Sube la versión en **tres** sitios (tienen que coincidir): `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/package.json` y `version` en `Cargo.toml`. `Cargo.lock` también cambia: los crates `acta-*` llevan la misma versión.
 2. Commit, y:
 
    ```bash
@@ -20,16 +22,36 @@ No hace falta crear un repo aparte para Homebrew: este mismo repo es el tap (el 
    ```
 
 3. El workflow, en un runner macOS de GitHub:
+   - falla si faltan los secretos de firma;
    - comprueba que el tag coincide con la versión de `tauri.conf.json`;
    - pasa `scripts/guards.sh`;
    - compila el sidecar Swift y empaqueta con `tauri build --bundles app --no-sign`;
    - aborta si el bundle no trae el sidecar o trae `_CodeSignature`;
-   - crea `acta-X.Y.Z-macos-arm64.zip` y su `.sha256`;
+   - firma el bundle con el certificado de acta en un llavero temporal, que borra siempre;
+   - verifica la firma y el requisito, crea `acta-X.Y.Z-macos-arm64.zip` y su `.sha256`, y repite la verificación sobre el zip descomprimido;
    - genera el cask (`packaging/homebrew/render-cask.sh`);
    - publica la release con el zip, el hash y `acta.rb`;
    - hace commit del cask en `Casks/acta.rb` de `main` (con el `GITHUB_TOKEN` del workflow; si `main` tiene protección de rama que bloquea al bot, este paso falla y el cask se copia a mano desde la release).
 
-**Ensayo sin publicar:** Actions › *release* › *Run workflow*. Compila y sube el zip como artefacto, pero no crea la release.
+**Ensayo sin publicar:** Actions › *release* › *Run workflow*. Compila, firma y sube el zip como artefacto, pero no crea la release.
+
+## Firma
+
+macOS guarda cada permiso junto al requisito de firma de la app. Sin firma propia, ese requisito es el cdhash, que cambia en cada versión: para macOS cada una era otra app. Desde la 0.1.5 todas las releases cumplen el mismo:
+
+```text
+designated => identifier "com.edunavajas.acta" and certificate leaf = H"9bdc6052a2c586867fb49493373f11ab1e62b4e2"
+```
+
+El sidecar `acta-mac` lleva su propio identificador, `com.edunavajas.acta.sidecar`, y el mismo certificado.
+
+- **Certificado:** «acta Self-Signed», autofirmado, RSA de 3072 bits, caduca en diciembre de 2046. La huella SHA-1 es pública y está en `release.yml` (`ACTA_SIGN_SHA1`).
+- **Clave privada:** solo en los secretos `ACTA_SIGN_P12_BASE64` y `ACTA_SIGN_P12_PASSWORD`, y en la copia que guarda el mantenedor. Nunca en el repo.
+- **No lo regeneres.** Con otro certificado cambia el requisito, y todo el mundo tendría que volver a dar los permisos. Lo mismo pasa si se pierde la clave o si cambia el bundle id.
+- **Solo firma `release.yml`.** `scripts/guards.sh` prohíbe firmar desde los scripts y el código, y `ci.yml` no recibe los secretos.
+- Sin hardened runtime: solo aporta con notarización, y obligaría a declarar entitlements para el micrófono.
+
+Para comprobar una copia: `codesign --verify --strict acta.app` y `codesign -d -r- acta.app`.
 
 ## Cómo instalan y actualizan los usuarios
 
@@ -50,13 +72,13 @@ La URL es necesaria porque Homebrew, sin ella, buscaría un repo llamado `homebr
 
 Si molesta, se pasa a un repo `homebrew-acta`: el comando queda en `brew install --cask <usuario>/acta/acta` sin tap previo, pero el workflow necesita un token con permiso sobre ese repo (secreto del repo principal) para subir el cask.
 
-## Gatekeeper (el peaje de no firmar)
+## Gatekeeper (el peaje de no notarizar)
 
-Un zip descargado de internet lleva cuarentena y macOS bloquea la primera apertura. El usuario tiene que hacer una vez: Ajustes del Sistema › Privacidad y seguridad › **Abrir igualmente** (o `xattr -dr com.apple.quarantine /Applications/acta.app`). El cask lo explica en sus `caveats`.
+Un zip descargado de internet lleva cuarentena y macOS bloquea la primera apertura: la firma propia no lo evita, porque no es de Apple ni está notarizada. El usuario tiene que hacer una vez: Ajustes del Sistema › Privacidad y seguridad › **Abrir igualmente** (o `xattr -dr com.apple.quarantine /Applications/acta.app`). El cask lo explica en sus `caveats`.
 
 Decisión pendiente: el cask **no** quita la cuarentena solo. Se podría hacer con un `postflight`, pero implica saltarse Gatekeeper en nombre del usuario. Además, Homebrew ha retirado el soporte oficial de `--no-quarantine`, y no he comprobado que un `postflight` siga funcionando.
 
-Cada versión nueva cambia el hash del binario, así que macOS puede volver a pedir los permisos (micrófono, audio del sistema, accesibilidad).
+Los permisos (micrófono, audio del sistema, accesibilidad, grabación de pantalla) se conservan entre releases firmadas. Al pasar de la 0.1.4 o anterior hay que darlos una última vez (pasos en el README, «Después de actualizar: permisos»).
 
 ## Por qué no en homebrew/cask oficial
 
@@ -75,7 +97,7 @@ El plugin [`tauri-plugin-updater`](https://v2.tauri.app/plugin/updater/) permiti
 - un par de claves propio (`tauri signer generate`), con la clave pública en `tauri.conf.json` y la privada como secreto del repo. **Si se pierde la privada, no se podrá actualizar a quien ya tenga la app**;
 - subir `.app.tar.gz`, su `.sig` y un `latest.json` a cada release.
 
-La firma del updater es independiente de la de Apple. No he encontrado confirmación de que funcione con una app sin firmar: habría que probarlo antes de depender de ello. Y si se activa, el cask debería declarar `auto_updates true`.
+La firma del updater es independiente de la de Apple. No he encontrado confirmación de que funcione con una app sin notarizar: habría que probarlo antes de depender de ello. Y si se activa, el cask debería declarar `auto_updates true`.
 
 ## Pendiente de comprobar en la primera ejecución real
 
@@ -83,4 +105,4 @@ Los workflows pasan `actionlint`, pero **no se han ejecutado todavía**. Puede f
 
 - el sidecar con el Xcode del runner (`Package.swift` pide `swift-tools-version: 6.0`);
 - `cargo test --workspace` en un runner sin dispositivos de audio;
-- que la app descomprimida desde el zip abra en Apple Silicon (el enlazador la firma ad hoc de serie; `ditto` conserva el binario tal cual).
+- que la app descomprimida desde el zip abra en Apple Silicon.

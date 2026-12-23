@@ -76,10 +76,11 @@ describe("UpdateNotice", () => {
 });
 
 describe("UpdateHowTo", () => {
-  it.each([true, false])("avisa de que hay que volver a dar los permisos (Homebrew: %s)", (homebrew) => {
+  it.each([true, false])("dice que los permisos se conservan, salvo en una copia sin firma (Homebrew: %s)", (homebrew) => {
     render(<UpdateHowTo homebrew={homebrew} />);
-    expect(screen.getByText(/dar los permisos otra vez/)).toBeInTheDocument();
-    expect(screen.getByText(/quítala con «−» y vuelve a añadirla/)).toBeInTheDocument();
+    expect(screen.getByText(/Tus permisos se conservan/)).toBeInTheDocument();
+    expect(screen.getByText(/la compilaste tú, va sin firma/)).toBeInTheDocument();
+    expect(screen.getByText(/quítala con «−»/)).toBeInTheDocument();
     expect(screen.getByText(/Tus reuniones no se tocan/)).toBeInTheDocument();
   });
 

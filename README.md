@@ -80,21 +80,25 @@ Baja `acta-<versión>-macos-arm64.zip` de la [última release](https://github.co
 
 ### Primera apertura (Gatekeeper)
 
-acta no está firmada ni notarizada, porque el proyecto no tiene cuenta de Apple Developer. Por eso macOS la bloquea la primera vez que la abres si la has descargado (también con Homebrew). Solo hay que hacerlo una vez:
+Las releases llevan una firma propia (un certificado autofirmado, siempre el mismo), pero no están notarizadas, porque el proyecto no tiene cuenta de Apple Developer. Por eso macOS bloquea acta la primera vez que la abres si la has descargado (también con Homebrew). Solo hay que hacerlo una vez:
 
 - Ajustes del Sistema › Privacidad y seguridad › **Abrir igualmente**, o
 - en terminal: `xattr -dr com.apple.quarantine /Applications/acta.app`
 
 ### Después de actualizar: permisos
 
-acta no va firmada, así que para macOS cada versión nueva es otra app y olvida los permisos. Tras actualizar:
+Desde la 0.1.5 todas las releases llevan la misma firma, así que macOS reconoce acta al actualizar y conserva los permisos.
 
-1. Abre Ajustes del Sistema › Privacidad y seguridad › **Accesibilidad**.
-2. Selecciona acta, quítala con **−** y vuelve a añadirla con **+**. Desactivarla y activarla no basta.
-3. Haz lo mismo en **Grabación de pantalla**, si usas las capturas.
-4. Cierra acta y ábrela otra vez. Si pide micrófono o audio del sistema, acéptalo.
+**Si vienes de la 0.1.4 o anterior**, hay que darlos una última vez:
+
+1. Cierra acta y abre Ajustes del Sistema › Privacidad y seguridad.
+2. En **Accesibilidad** y en **Grabación de pantalla**, quita con **−** todas las entradas `acta` y `acta-desktop`. Desactivarlas y activarlas no basta.
+3. Actualiza acta y ábrela.
+4. Concede los permisos en Ajustes › Permisos y reinicia acta. Si pide micrófono o audio del sistema, acéptalo.
 
 Tus reuniones y ajustes no se tocan.
+
+Si compilas acta con `scripts/install-mac.sh`, tu copia va sin firma: para macOS cada compilación es otra app y puede perder los permisos. Se arregla con los mismos pasos.
 
 ### Compilar desde el código
 
@@ -165,7 +169,7 @@ Lanza los guards, `cargo check`, clippy, los tests de Rust, `swift build`, `tsc`
 
 ## Estado
 
-Versión **0.1.4**, en desarrollo. La versión distribuida es para macOS.
+Versión **0.1.5**, en desarrollo. La versión distribuida es para macOS.
 
 En Windows y Linux ya se detectan reuniones, se graba el micrófono y las apps en pistas separadas, se transcribe en local, se separan voces y se guardan capturas. El CI crea el instalador NSIS, el AppImage y el `.deb` (x86-64, Ubuntu 24.04 o equivalente en adelante), sin firmar, y todavía no se publican. Cada sistema tiene sus límites (sobre todo Wayland): están en [la arquitectura](docs/01-arquitectura.md#lo-que-windows-y-linux-no-permiten) y en Ajustes → Permisos.
 

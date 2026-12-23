@@ -1,6 +1,6 @@
-# Instalación de acta (sin firmar)
+# Compilar e instalar acta (sin firmar)
 
-acta se compila e instala **localmente**, sin firmar. Todo lo hace `scripts/install-mac.sh`.
+Esta guía es para compilar acta e instalarla **localmente**, sin firmar. Todo lo hace `scripts/install-mac.sh`. Las releases sí llevan firma propia, sin notarizar: se instalan como cuenta el [README](../README.md#instalación).
 
 ## 1. Requisitos
 
@@ -32,7 +32,7 @@ El script, en orden:
 
 ## 3. Por qué no se firma
 
-acta no se firma ni se notariza: el proyecto no usa un certificado de Apple Developer. El script de instalación además se asegura de que ningún paso del build firme nada, ni siquiera con firma ad hoc.
+El proyecto no tiene certificado de Apple Developer, así que nada se notariza. Las releases las firma `release.yml` con un certificado autofirmado propio ([RELEASING.md](RELEASING.md#firma)), cuya clave privada no está en el repo. Por eso una copia compilada aquí va sin firma, y el script se asegura de que ningún paso del build firme nada, ni siquiera con firma ad hoc.
 
 Evidencia (tauri-cli 2.12.4 depende de `tauri-bundler =2.10.4` y `tauri-macos-sign =2.4.3`):
 
@@ -70,7 +70,7 @@ Si un permiso está sin decidir, acta lo pide **antes** de empezar a grabar; si 
 
 Al redactar el primer acta puede salir un diálogo más: «acta.app quiere acceder a los archivos de tu carpeta Documentos». Lo provoca el CLI de Claude que ejecuta acta. El resumen espera hasta que lo contestes (vale cualquiera de las dos respuestas).
 
-TCC asocia los permisos a **acta.app** (el proceso responsable; el sidecar va dentro). En una app sin firmar la identidad es ruta + cdhash, así que recompilar o actualizar **puede** volver a pedir permisos (pasos en el README, «Después de actualizar: permisos»). Se comprueba en `docs/02-verificacion-manual.md`.
+TCC asocia los permisos a **acta.app** (el proceso responsable; el sidecar va dentro). En una app sin firmar la identidad es ruta + cdhash, así que recompilar **puede** volver a pedir permisos (pasos en el README, «Después de actualizar: permisos»). Las releases, desde la 0.1.5, se identifican por el bundle id y el certificado, así que los conservan al actualizar. Al pasar de la 0.1.4 o anterior, o de una copia compilada a una release, hay que darlos una última vez. Se comprueba en `docs/02-verificacion-manual.md`.
 
 ## 6. Configuración inicial
 
@@ -112,7 +112,7 @@ Solo el micro: `tccutil reset Microphone com.edunavajas.acta`.
 | Pista de sistema en ceros | Permiso de Audio del sistema denegado | Concédelo y reinicia la grabación |
 | No salen nombres de Teams | Falta Accesibilidad | Actívala a mano y reabre acta |
 | No detecta Meet | Falta Automatización | Revisa Privacidad y seguridad › Automatización |
-| Pide permisos tras recompilar | Cambia el cdhash | Esperable; ver checklist |
+| Pide permisos tras recompilar | La copia va sin firma y cambia el cdhash | Esperable; ver checklist |
 | "Detectar" no encuentra claude | Alias de zsh | Pon la ruta absoluta a mano |
 | «Resumiendo…» no termina | Diálogo de la carpeta Documentos sin contestar | Búscalo detrás de las ventanas y contéstalo |
 | La voz de los demás sale ininteligible | Auriculares Bluetooth cambiando a manos libres | Arreglado; si vuelve, mira `acta-mac.log` («delivers») |
