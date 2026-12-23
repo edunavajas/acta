@@ -11,6 +11,7 @@ import { NAN_REFERRAL_URL, NAN_UNMETERED, PRESETS, PRESET_ORDER, assignAll, bran
 import { BrandLogo } from "../../shared/brand/BrandLogo";
 import { Button, Disclosure, IconButton, Select, Spinner, StatusDot, Stepper, Switch, errorMessage } from "../../shared/ui/ui";
 import { Field, Group, Row, Section, ToggleRow } from "./fields";
+import { say } from "../../shared/os";
 
 const EFFORTS: { v: string; l: string }[] = [
   { v: "", l: "Por defecto" },
@@ -112,7 +113,7 @@ function ProviderCard({ p, result, onChange, onRemove, onTest, onSecretSet, onSe
             {isCli ? (
               <>
                 <StatusDot tone={located ? "ok" : "warn"} />
-                {located ? "Instalado en tu Mac" : "Sin localizar: pulsa «Detectar CLI instalados»"}
+                {located ? say("Instalado en tu Mac") : "Sin localizar: pulsa «Detectar CLI instalados»"}
               </>
             ) : (
               preset.blurb
@@ -315,7 +316,7 @@ export function ProvidersSection({ llm, tests, onChange, onTest, onDetect, detec
   const gallery = PRESET_ORDER.filter((id) => id !== "nan" && !PRESETS[id].local && !(SINGLE.includes(id) && has(id)));
 
   return (
-    <Section title="Proveedores de IA" hint="Quién escribe las actas y responde en el chat. La transcripción siempre se hace en tu Mac; esto solo afecta al texto.">
+    <Section title="Proveedores de IA" hint={say("Quién escribe las actas y responde en el chat. La transcripción siempre se hace en tu Mac; esto solo afecta al texto.")}>
       {writer ? null : (
         <div className="card no-provider" role="note" aria-label="Sin proveedor de IA">
           <CircleAlert size={18} strokeWidth={2} aria-hidden />
@@ -406,7 +407,7 @@ export function ProvidersSection({ llm, tests, onChange, onTest, onDetect, detec
             </span>
           ) : null}
           <span className="spacer" />
-          <Button small variant="ghost" disabled={detecting === "pending"} title="Busca Claude Code, Codex, Cursor y OpenCode en tu Mac y rellena su ruta" icon={detecting === "pending" ? <Spinner /> : <ScanSearch size={13} strokeWidth={2} aria-hidden />} onClick={onDetect}>
+          <Button small variant="ghost" disabled={detecting === "pending"} title={say("Busca Claude Code, Codex, Cursor y OpenCode en tu Mac y rellena su ruta")} icon={detecting === "pending" ? <Spinner /> : <ScanSearch size={13} strokeWidth={2} aria-hidden />} onClick={onDetect}>
             Detectar CLI instalados
           </Button>
         </div>

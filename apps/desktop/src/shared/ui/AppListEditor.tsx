@@ -4,6 +4,7 @@ import type { InstalledApp } from "../../api";
 import { appDisplayName } from "../format";
 import { Button, Disclosure, IconButton, Spinner, StatusDot } from "./ui";
 import { usePopover } from "./usePopover";
+import { say } from "../os";
 
 /** Las apps de este Mac: `apps` es `null` mientras se buscan o si no se pudieron leer (`error`). */
 export interface AppsSource {
@@ -123,7 +124,7 @@ function AppPicker({ listTitle, label, source, taken, onPick }: PickerProps) {
               aria-expanded="true"
               aria-controls={listId}
               aria-activedescendant={rows[index] ? `${listId}-${index}` : undefined}
-              placeholder="Buscar entre las apps de este Mac"
+              placeholder={say("Buscar entre las apps de este Mac")}
               spellCheck={false}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -133,7 +134,7 @@ function AppPicker({ listTitle, label, source, taken, onPick }: PickerProps) {
           {source.error ? (
             <div className="picker-empty app-picker-error">
               <p role="alert" className="error">
-                No se han podido leer las apps de este Mac: {source.error}
+                {say("No se han podido leer las apps de este Mac:")} {source.error}
               </p>
               <Button small capsule icon={<RotateCw size={12} strokeWidth={2.2} aria-hidden />} onClick={source.reload}>
                 Reintentar
@@ -141,7 +142,7 @@ function AppPicker({ listTitle, label, source, taken, onPick }: PickerProps) {
             </div>
           ) : (
             <ul id={listId} role="listbox" aria-label={`${label}: ${listTitle}`} className="picker-list" ref={listRef}>
-              {loading ? <li className="picker-empty">Buscando las apps de este Mac…</li> : null}
+              {loading ? <li className="picker-empty">{say("Buscando las apps de este Mac…")}</li> : null}
               {!loading && rows.length === 0 ? (
                 <li className="picker-empty">{q ? "Ninguna app coincide. Si no aparece, añádela por su identificador en «Avanzado»." : "No se ha encontrado ninguna app. Añádela por su identificador en «Avanzado»."}</li>
               ) : null}

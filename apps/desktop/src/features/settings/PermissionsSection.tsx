@@ -4,6 +4,7 @@ import type { PermissionKind, PermissionState, PermissionStatus } from "../../ap
 import { appDisplayName } from "../../shared/format";
 import { Badge, Button, StatusDot, type Tone } from "../../shared/ui/ui";
 import { Section } from "./fields";
+import { LIMITS, OS, say } from "../../shared/os";
 
 /** Automatización llega una vez por navegador abierto: la fila dice cuál. */
 export const permissionKey = (p: PermissionState) => `${p.kind}:${p.target ?? ""}`;
@@ -21,7 +22,10 @@ export const PERMISSION_WHY: Record<PermissionKind, string> = {
   microphone: "Para grabar tu voz.",
   systemAudio: "Para grabar la voz de los demás.",
   screenRecording: "Para las capturas de la pantalla compartida.",
-  accessibility: "Para ver en Teams quién está hablando y poner nombres en el transcript. Tras actualizar, si no funciona: quita acta de la lista con «−» y vuelve a añadirla (la app no va firmada).",
+  accessibility:
+    OS === "macos"
+      ? "Para ver en Teams quién está hablando y poner nombres en el transcript. Tras actualizar, si no funciona: quita acta de la lista con «−» y vuelve a añadirla (la app no va firmada)."
+      : "Para ver en Teams quién está hablando y poner nombres en el transcript.",
   automation: "Para saber si la pestaña del navegador es una llamada de Meet.",
 };
 export const PERMISSION_REQUIRED: Record<PermissionKind, boolean> = {
@@ -51,6 +55,33 @@ export const PERMISSION_TONE: Record<PermissionStatus, Tone> = {
   unknown: "neutral",
 };
 
+/** En Linux cada escritorio tiene sus ajustes: no hay un panel común que abrir. */
+export const CAN_OPEN_SETTINGS = OS !== "linux";
+export const PERMISSIONS_HINT = {
+  macos: "macOS pide cada permiso por separado. Si deniegas alguno, solo se puede cambiar a mano en Ajustes del Sistema.",
+  windows: "Windows solo pide permiso para el micrófono: se cambia en Configuración › Privacidad y seguridad › Micrófono.",
+  linux: "El micrófono y el audio no piden permiso. En Wayland, el escritorio te pregunta qué pantalla compartes la primera vez.",
+}[OS];
+
+/** Lo que este sistema no permite. En macOS no hay nada que decir. */
+export function SystemLimits({ limits = LIMITS[OS] }: { limits?: string[] }) {
+  if (limits.length === 0) return null;
+  return (
+    <div className="settings-group">
+      <h3 className="group-title">Límites en este sistema</h3>
+      <ul className="plain group">
+        {limits.map((l) => (
+          <li key={l} className="row">
+            <span className="row-text">
+              <span className="row-hint">{l}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 interface Props {
   permissions: PermissionState[];
   onRequest(kind: PermissionKind): void;
@@ -62,7 +93,7 @@ interface Props {
 
 export function PermissionsSection({ permissions, onRequest, onOpen, onRefresh, error }: Props) {
   return (
-    <Section title="Permisos" hint="macOS pide cada permiso por separado. Si deniegas alguno, solo se puede cambiar a mano en Ajustes del Sistema.">
+    <Section title="Permisos" hint={PERMISSIONS_HINT}>
       <div className="settings-group">
         <ul className="plain group permissions">
           {permissions.map((p) => (
@@ -90,17 +121,18 @@ export function PermissionsSection({ permissions, onRequest, onOpen, onRefresh, 
                     Conceder
                   </Button>
                 ) : null}
-                {p.status !== "granted" ? (
+                {p.status !== "granted" && CAN_OPEN_SETTINGS ? (
                   <Button small capsule onClick={() => onOpen(p.kind)}>
-                    Abrir Ajustes del Sistema
+                    {say("Abrir Ajustes del Sistema")}
                   </Button>
                 ) : null}
               </span>
             </li>
           ))}
         </ul>
-        <p className="group-foot">El estado se actualiza solo al volver de Ajustes del Sistema. Algunos permisos (grabación de pantalla) piden reiniciar acta para aplicarse. Tras actualizar acta, macOS a veces guarda el permiso de la versión anterior: quita acta de la lista con «−» y vuelve a añadirla (la app no va firmada).</p>
+        {OS === "macos" ? <p className="group-foot">{say("El estado se actualiza solo al volver de Ajustes del Sistema. Algunos permisos (grabación de pantalla) piden reiniciar acta para aplicarse. Tras actualizar acta, macOS a veces guarda el permiso de la versión anterior: quita acta de la lista con «−» y vuelve a añadirla (la app no va firmada).")}</p> : null}
       </div>
+      <SystemLimits />
       <div className="cluster">
         <Button small capsule icon={<RotateCw size={12} strokeWidth={2.2} aria-hidden />} onClick={onRefresh}>
           Volver a comprobar

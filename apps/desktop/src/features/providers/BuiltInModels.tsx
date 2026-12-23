@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { HardwareInfo, LocalLlmDownload, LocalLlmStatus, LocalModelStatus, ProviderTestResult } from "../../api";
 import { useApi, useApiEvent } from "../../app/ApiContext";
 import { Badge, Button, IconButton, ProgressBar, Spinner, StatusDot, errorMessage } from "../../shared/ui/ui";
+import { OS, say } from "../../shared/os";
 
 const GB = 1e9;
 const GIB = 1024 ** 3;
@@ -86,11 +87,11 @@ const TIER: Record<LocalModelStatus["model"]["tier"], string> = { tiny: "Ligero"
 function fitNote(m: LocalModelStatus, hw: HardwareInfo): { text: string; blocked: boolean } | null {
   switch (m.fit) {
     case "tooBig":
-      return { blocked: true, text: `Necesita ${m.model.minRamGb} GB de memoria y tu Mac tiene ${ramGb(hw)}.` };
+      return { blocked: true, text: say(`Necesita ${m.model.minRamGb} GB de memoria y tu Mac tiene ${ramGb(hw)}.`) };
     case "noDisk":
       return { blocked: true, text: `No cabe en el disco: ocupa ${formatGb(m.model.sizeBytes)} y hay que dejar 2 GB libres.` };
     case "tight":
-      return { blocked: false, text: hw.appleSilicon ? "Funcionará, pero dejará poca memoria para el resto de apps." : "En un Mac con Intel irá muy lento." };
+      return { blocked: false, text: hw.appleSilicon ? "Funcionará, pero dejará poca memoria para el resto de apps." : say("En un Mac con Intel irá muy lento.") };
     default:
       return null;
   }
@@ -134,7 +135,7 @@ function ModelRow({ m, hw, state, inUse, verb, onUse }: { m: LocalModelStatus; h
         <span className="row-label">
           {model.name}
           <span className="builtin-kind">{TIER[model.tier]}</span>
-          {m.recommended ? <Badge tone="accent">Recomendado para tu Mac</Badge> : null}
+          {m.recommended ? <Badge tone="accent">{say("Recomendado para tu Mac")}</Badge> : null}
           {using ? <Badge tone="ok">En uso</Badge> : null}
         </span>
         <span className="row-hint">{model.description}</span>
@@ -199,7 +200,7 @@ function ModelRow({ m, hw, state, inUse, verb, onUse }: { m: LocalModelStatus; h
               label={`Borrar ${model.name}`}
               title={`Borrar del disco (libera ${formatGb(model.sizeBytes)})`}
               onClick={() => {
-                if (window.confirm(`¿Borrar ${model.name} de tu Mac? Se liberan ${formatGb(model.sizeBytes)}. Puedes volver a descargarlo cuando quieras.`)) state.remove(model.id);
+                if (window.confirm(say(`¿Borrar ${model.name} de tu Mac? Se liberan ${formatGb(model.sizeBytes)}. Puedes volver a descargarlo cuando quieras.`))) state.remove(model.id);
               }}
             >
               <Trash2 size={14} strokeWidth={2} aria-hidden />
@@ -234,11 +235,14 @@ function ModelRow({ m, hw, state, inUse, verb, onUse }: { m: LocalModelStatus; h
  */
 export function BuiltInModels({ state, inUse = null, verb = "Usar", onUse, recommendedFirst = false }: Props) {
   const { status } = state;
+  if (OS !== "macos") {
+    return <p className="card card-empty">El modelo integrado todavía solo está en macOS. Para no salir del equipo, instala Ollama o LM Studio y elígelo como proveedor.</p>;
+  }
   if (!status && state.error) {
     return (
       <div className="card inline-error">
         <span role="alert" className="error">
-          No se ha podido mirar qué puede ejecutar tu Mac: {state.error}
+          {say("No se ha podido mirar qué puede ejecutar tu Mac:")} {state.error}
         </span>
         {state.retry ? (
           <Button small capsule onClick={state.retry}>
@@ -251,7 +255,7 @@ export function BuiltInModels({ state, inUse = null, verb = "Usar", onUse, recom
   if (!status) {
     return (
       <p className="card card-empty builtin-loading">
-        <Spinner /> Mirando qué puede ejecutar tu Mac…
+        <Spinner /> {say("Mirando qué puede ejecutar tu Mac…")}
       </p>
     );
   }
@@ -262,7 +266,7 @@ export function BuiltInModels({ state, inUse = null, verb = "Usar", onUse, recom
       <p className="builtin-mac">
         <Cpu size={14} strokeWidth={2} aria-hidden />
         <span>
-          Tu Mac: <strong>{hw.chip}</strong> · <span className="num">{ramGb(hw)} GB</span> de memoria
+          {say("Tu Mac:")} <strong>{hw.chip}</strong> · <span className="num">{ramGb(hw)} GB</span> de memoria
           {hw.freeDiskBytes != null ? (
             <>
               {" "}
@@ -277,7 +281,7 @@ export function BuiltInModels({ state, inUse = null, verb = "Usar", onUse, recom
         ))}
       </ul>
       <p className="group-foot">
-        Opcional. acta descarga el modelo una vez (se puede pausar y reanudar) y lo ejecuta en tu Mac con llama.cpp: sin Ollama, sin cuenta y sin conexión. Ni el audio ni el texto de la reunión salen del equipo. Se
+        {say("Opcional. acta descarga el modelo una vez (se puede pausar y reanudar) y lo ejecuta en tu Mac con llama.cpp: sin Ollama, sin cuenta y sin conexión. Ni el audio ni el texto de la reunión salen del equipo. Se")}
         carga en memoria solo mientras se usa.
       </p>
     </div>

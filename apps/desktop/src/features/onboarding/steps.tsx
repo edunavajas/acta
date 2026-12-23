@@ -5,7 +5,8 @@ import { ActaMark } from "../../shared/brand/ActaMark";
 import { BrandLogo } from "../../shared/brand/BrandLogo";
 import { Badge, Button, ProgressBar, StatusDot, Stepper, Switch } from "../../shared/ui/ui";
 import { MODEL_ICON, MODEL_LABEL, MODEL_WHAT, formatBytes, modelProductName } from "../settings/ModelsSection";
-import { PERMISSION_ICON, PERMISSION_LABEL, PERMISSION_REQUIRED, PERMISSION_STATUS, PERMISSION_TONE, PERMISSION_WHY, permissionKey, permissionName, permissionTargetHint } from "../settings/PermissionsSection";
+import { PERMISSION_ICON, PERMISSION_LABEL, CAN_OPEN_SETTINGS, PERMISSIONS_HINT, PERMISSION_REQUIRED, PERMISSION_STATUS, PERMISSION_TONE, PERMISSION_WHY, permissionKey, permissionName, permissionTargetHint } from "../settings/PermissionsSection";
+import { OS, say } from "../../shared/os";
 
 /** Cabecera común de cada paso. */
 export function StepHead({ title, sub }: { title: string; sub: ReactNode }) {
@@ -19,7 +20,7 @@ export function StepHead({ title, sub }: { title: string; sub: ReactNode }) {
 
 const FEATURES = [
   { icon: <Mic size={19} strokeWidth={1.9} aria-hidden />, title: "Graba sola", text: "Detecta que has entrado en una llamada y te pregunta si la graba. Tu voz y la de los demás, en pistas separadas." },
-  { icon: <Lock size={19} strokeWidth={1.9} aria-hidden />, title: "Se queda en tu Mac", text: "El audio y la transcripción no salen de tu equipo. No hay cuenta, ni nube, ni bots que entren en la reunión." },
+  { icon: <Lock size={19} strokeWidth={1.9} aria-hidden />, title: say("Se queda en tu Mac"), text: "El audio y la transcripción no salen de tu equipo. No hay cuenta, ni nube, ni bots que entren en la reunión." },
   { icon: <Sparkles size={19} strokeWidth={1.9} aria-hidden />, title: "El acta, al colgar", text: "Resumen, decisiones y tus tareas. Y un chat para preguntar qué se dijo, con el minuto exacto." },
 ];
 
@@ -27,7 +28,7 @@ export function WelcomeStep() {
   return (
     <div className="ob-welcome">
       <ActaMark size={84} />
-      <StepHead title="Te damos la bienvenida a acta" sub="Graba tus reuniones, las transcribe en tu Mac y te deja el acta escrita. En dos minutos lo dejamos listo." />
+      <StepHead title="Te damos la bienvenida a acta" sub={say("Graba tus reuniones, las transcribe en tu Mac y te deja el acta escrita. En dos minutos lo dejamos listo.")} />
       <ul className="plain ob-features">
         {FEATURES.map((f) => (
           <li key={f.title} className="ob-feature">
@@ -61,7 +62,7 @@ export function PermissionsStep({ permissions, onRequest, onOpen, onRefresh, err
   const missing = sorted.filter((p) => PERMISSION_REQUIRED[p.kind] && p.status !== "granted");
   return (
     <div className="ob-step">
-      <StepHead title="Permisos de macOS" sub="macOS pide cada permiso por separado. Los dos primeros hacen falta para grabar; el resto mejoran el resultado y puedes darlos más adelante." />
+      <StepHead title={say("Permisos de macOS")} sub={OS === "macos" ? "macOS pide cada permiso por separado. Los dos primeros hacen falta para grabar; el resto mejoran el resultado y puedes darlos más adelante." : PERMISSIONS_HINT} />
       <ul className="plain group">
         {sorted.map((p) => (
           <li key={permissionKey(p)} aria-label={permissionName(p)} className="row permission">
@@ -88,9 +89,9 @@ export function PermissionsStep({ permissions, onRequest, onOpen, onRefresh, err
                   Conceder
                 </Button>
               ) : null}
-              {p.status !== "granted" ? (
+              {p.status !== "granted" && CAN_OPEN_SETTINGS ? (
                 <Button small capsule title="Abre el panel de Privacidad y seguridad" onClick={() => onOpen(p.kind)}>
-                  Abrir Ajustes del Sistema
+                  {say("Abrir Ajustes del Sistema")}
                 </Button>
               ) : null}
             </span>
@@ -103,7 +104,7 @@ export function PermissionsStep({ permissions, onRequest, onOpen, onRefresh, err
             {error}
           </span>
         ) : (
-          <span>{missing.length > 0 ? "Sin micrófono y audio del sistema no se puede grabar. El estado se actualiza solo al volver de Ajustes del Sistema." : "Lo necesario está concedido. Puedes seguir."}</span>
+          <span>{missing.length > 0 ? say("Sin micrófono y audio del sistema no se puede grabar. El estado se actualiza solo al volver de Ajustes del Sistema.") : "Lo necesario está concedido. Puedes seguir."}</span>
         )}
         <Button small capsule variant="ghost" icon={<RotateCw size={12} strokeWidth={2.2} aria-hidden />} onClick={onRefresh}>
           Comprobar ahora
@@ -131,7 +132,7 @@ export function ModelsStep({ models, downloads, onDownload, error, onRetry }: Mo
   const allDone = models.length > 0 && models.every((m) => m.downloaded);
   return (
     <div className="ob-step">
-      <StepHead title="Transcripción en tu Mac" sub="Los modelos de voz se descargan una sola vez y después funcionan sin conexión. Convierten el audio en texto sin enviarlo a ningún sitio." />
+      <StepHead title={say("Transcripción en tu Mac")} sub="Los modelos de voz se descargan una sola vez y después funcionan sin conexión. Convierten el audio en texto sin enviarlo a ningún sitio." />
       {error ? (
         <div className="card inline-error">
           <span role="alert" className="error">
@@ -247,8 +248,8 @@ export interface SummaryLine {
 }
 
 const TIPS = [
-  { icon: <MenuSquare size={17} strokeWidth={1.9} aria-hidden />, text: "acta vive en la barra de menús: cerrar la ventana no la apaga." },
-  { icon: <Command size={17} strokeWidth={1.9} aria-hidden />, text: "Pulsa ⌘K para buscar cualquier reunión o frase." },
+  { icon: <MenuSquare size={17} strokeWidth={1.9} aria-hidden />, text: say("acta vive en la barra de menús: cerrar la ventana no la apaga.") },
+  { icon: <Command size={17} strokeWidth={1.9} aria-hidden />, text: say("Pulsa ⌘K para buscar cualquier reunión o frase.") },
   { icon: <MessageCircle size={17} strokeWidth={1.9} aria-hidden />, text: "En «Preguntar» puedes hablar con todas tus reuniones a la vez." },
 ];
 

@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { UpdateAvailable } from "../../api";
 import { Button } from "../../shared/ui/ui";
 import { BREW_UPGRADE, isActaReleaseUrl } from "./releaseUrl";
+import { OS, say } from "../../shared/os";
 
 function CopyCmd({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -27,9 +28,9 @@ function CopyCmd({ text }: { text: string }) {
 export function PermissionsAfterUpdate() {
   return (
     <div className="update-permissions">
-      <p className="muted">Después de actualizar, macOS te hará dar los permisos otra vez:</p>
+      <p className="muted">{say("Después de actualizar, macOS te hará dar los permisos otra vez:")}</p>
       <ol>
-        <li>Abre Ajustes del Sistema › Privacidad y seguridad › Accesibilidad.</li>
+        <li>{say("Abre Ajustes del Sistema › Privacidad y seguridad › Accesibilidad.")}</li>
         <li>Selecciona acta, quítala con «−» y vuelve a añadirla con «+».</li>
         <li>Haz lo mismo en Grabación de pantalla, si la usas.</li>
         <li>Cierra acta y ábrela otra vez.</li>
@@ -40,6 +41,16 @@ export function PermissionsAfterUpdate() {
 }
 
 export function UpdateHowTo({ homebrew }: { homebrew: boolean }) {
+  if (OS !== "macos") {
+    return (
+      <div className="update-howto">
+        <p className="muted">
+          {OS === "windows" ? "Descarga el instalador nuevo desde GitHub y ejecútalo: sustituye a la versión que tienes." : "Descarga el paquete nuevo (.deb o AppImage) desde GitHub y sustituye al que tienes."}
+        </p>
+        <p className="muted">Tus reuniones no se tocan.</p>
+      </div>
+    );
+  }
   if (homebrew) {
     return (
       <div className="update-howto">

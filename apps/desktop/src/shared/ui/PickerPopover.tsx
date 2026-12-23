@@ -2,6 +2,7 @@ import { Check, Plus, Search } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, Spinner } from "./ui";
 import { usePopover } from "./usePopover";
+import { say } from "../os";
 
 export interface PickerItem {
   id: string;
@@ -164,7 +165,7 @@ export function PickerPopover({ label, icon, searchLabel, placeholder, items, qu
           </ul>
           <div className="picker-foot">
             <span className="picker-keys" aria-hidden>
-              <span className="kbd">↩</span> marcar <span className="kbd">⌘↩</span> añadir
+              <span className="kbd">↩</span> marcar <span className="kbd">{say("⌘↩")}</span> añadir
             </span>
             <span className="spacer" />
             <Button small capsule variant="primary" disabled={selected.length === 0 || busy} onClick={confirm}>

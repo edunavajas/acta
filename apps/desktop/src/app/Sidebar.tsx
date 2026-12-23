@@ -7,6 +7,7 @@ import { dbToLevel, formatClock, platformLabel } from "../shared/format";
 import { ActaMark } from "../shared/brand/ActaMark";
 import { IconButton, Spinner } from "../shared/ui/ui";
 import { useApi, useApiEvent } from "./ApiContext";
+import { say } from "../shared/os";
 
 export type View = "meetings" | "groups" | "ask" | "settings" | "live";
 
@@ -179,7 +180,7 @@ export function Sidebar({ view, onView, onSearch, live }: SidebarProps) {
         <Search size={14} strokeWidth={2.1} aria-hidden />
         <span>Buscar</span>
         <span className="kbd" aria-hidden>
-          ⌘K
+          {say("⌘K")}
         </span>
       </button>
       <nav aria-label="Secciones" className="side-nav">

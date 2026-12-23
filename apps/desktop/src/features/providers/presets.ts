@@ -3,6 +3,7 @@
 
 import type { ProviderConfig, ProviderKind, SecretRef, Settings } from "../../api";
 import type { BrandId } from "../../shared/brand/brands";
+import { say } from "../../shared/os";
 
 export type PresetId = "claudeCode" | "codex" | "cursor" | "openCode" | "builtIn" | "ollama" | "lmStudio" | "nan" | "openRouter" | "openAi" | "anthropic" | "custom";
 
@@ -39,9 +40,9 @@ export const PRESETS: Record<PresetId, Preset> = {
   codex: { id: "codex", label: "Codex", brand: "openai", slug: "codex-cli", needsKey: false, blurb: "El Codex de OpenAI que ya tienes instalado, con tu suscripción.", tag: "Sin clave" },
   cursor: { id: "cursor", label: "Cursor", brand: "cursor", slug: "cursor-cli", needsKey: false, blurb: "El Cursor Agent que ya tienes instalado, con tu suscripción.", tag: "Sin clave" },
   openCode: { id: "openCode", label: "OpenCode", brand: "opencode", slug: "opencode-cli", needsKey: false, blurb: "El OpenCode que ya tienes instalado, con tus proveedores configurados.", tag: "Sin clave" },
-  builtIn: { id: "builtIn", label: "Modelo local integrado", brand: null, slug: BUILTIN_PROVIDER_ID, needsKey: false, local: true, blurb: "Un modelo que acta descarga y ejecuta en tu Mac. Nada sale del equipo.", tag: "En tu Mac" },
-  ollama: { id: "ollama", label: "Ollama", brand: "ollama", slug: "ollama", needsKey: false, local: true, baseUrl: "http://127.0.0.1:11434/v1", blurb: "Modelos que corren en tu Mac. Nada sale del equipo.", tag: "En tu Mac", url: "https://ollama.com/download" },
-  lmStudio: { id: "lmStudio", label: "LM Studio", brand: "lmstudio", slug: "lmstudio", needsKey: false, local: true, baseUrl: "http://127.0.0.1:1234/v1", blurb: "Modelos locales con una app para descargarlos y probarlos.", tag: "En tu Mac", url: "https://lmstudio.ai" },
+  builtIn: { id: "builtIn", label: "Modelo local integrado", brand: null, slug: BUILTIN_PROVIDER_ID, needsKey: false, local: true, blurb: say("Un modelo que acta descarga y ejecuta en tu Mac. Nada sale del equipo."), tag: say("En tu Mac") },
+  ollama: { id: "ollama", label: "Ollama", brand: "ollama", slug: "ollama", needsKey: false, local: true, baseUrl: "http://127.0.0.1:11434/v1", blurb: say("Modelos que corren en tu Mac. Nada sale del equipo."), tag: say("En tu Mac"), url: "https://ollama.com/download" },
+  lmStudio: { id: "lmStudio", label: "LM Studio", brand: "lmstudio", slug: "lmstudio", needsKey: false, local: true, baseUrl: "http://127.0.0.1:1234/v1", blurb: "Modelos locales con una app para descargarlos y probarlos.", tag: say("En tu Mac"), url: "https://lmstudio.ai" },
   nan: { id: "nan", label: "NaN Builders", brand: "nan", slug: "nan", needsKey: true, baseUrl: NAN_BASE_URL, defaultModel: "gemma4", blurb: "Sin registros de prompts ni respuestas, y procesa en la UE.", tag: "Recomendado por privacidad", url: NAN_REFERRAL_URL },
   openRouter: { id: "openRouter", label: "OpenRouter", brand: "openrouter", slug: "openrouter", needsKey: true, baseUrl: "https://openrouter.ai/api/v1", blurb: "Una sola clave para cientos de modelos de distintos proveedores.", tag: "Clave de API", url: "https://openrouter.ai/keys" },
   openAi: { id: "openAi", label: "OpenAI", brand: "openai", slug: "openai", needsKey: true, baseUrl: "https://api.openai.com/v1", blurb: "La API de OpenAI con tu propia clave.", tag: "Clave de API", url: "https://platform.openai.com/api-keys" },

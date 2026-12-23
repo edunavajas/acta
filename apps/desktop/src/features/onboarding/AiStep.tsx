@@ -12,6 +12,7 @@ import { NAN_UNMETERED, PRESETS } from "../providers/presets";
 import { Field } from "../settings/fields";
 import type { AiChoice, AiState, OwnService } from "./aiChoice";
 import { StepHead } from "./steps";
+import { OS, say } from "../../shared/os";
 
 interface Props {
   ai: AiState;
@@ -62,13 +63,13 @@ function CliStatus({ path, pending }: { path: string | null | undefined; pending
   if (pending)
     return (
       <>
-        <Spinner /> Buscando en este Mac…
+        <Spinner /> {say("Buscando en este Mac…")}
       </>
     );
   return (
     <>
       <StatusDot tone={path ? "ok" : "neutral"} />
-      {path ? "Detectado en este Mac" : "No está instalado"}
+      {path ? say("Detectado en este Mac") : "No está instalado"}
     </>
   );
 }
@@ -78,7 +79,7 @@ function LocalStatus({ local }: { local: LocalDetection | null }) {
   if (!local)
     return (
       <>
-        <Spinner /> Buscando en este Mac…
+        <Spinner /> {say("Buscando en este Mac…")}
       </>
     );
   const running = [local.ollama.running ? "Ollama" : null, local.lmStudio.running ? "LM Studio" : null].filter((n): n is string => n !== null);
@@ -116,7 +117,7 @@ export function AiStep({ ai, onAi, cli, onDetectCli, local, localError, builtIn,
 
   return (
     <div className="ob-step">
-      <StepHead title="¿Quién escribe tus actas?" sub="La transcripción ya es local. Para el resumen y el chat hace falta un modelo de lenguaje. Esto es lo que hay en tu Mac y lo que puedes conectar: no hay nada activado de antemano, decides tú. Solo recibe el texto de la reunión, nunca el audio." />
+      <StepHead title="¿Quién escribe tus actas?" sub={say("La transcripción ya es local. Para el resumen y el chat hace falta un modelo de lenguaje. Esto es lo que hay en tu Mac y lo que puedes conectar: no hay nada activado de antemano, decides tú. Solo recibe el texto de la reunión, nunca el audio.")} />
       <div role="radiogroup" aria-label="Proveedor de IA" className="ai-options">
         <Option id="claudeCode" current={ai.choice} onPick={pick} logo={<BrandLogo brand="claude" />} title="Claude Code">
           <CliStatus path={cli?.claude} pending={pending} />
@@ -130,10 +131,12 @@ export function AiStep({ ai, onAi, cli, onDetectCli, local, localError, builtIn,
         <Option id="openCode" current={ai.choice} onPick={pick} logo={<BrandLogo brand="opencode" />} title="OpenCode">
           <CliStatus path={cli?.opencode} pending={pending} />
         </Option>
-        <Option id="builtIn" current={ai.choice} onPick={pick} logo={iconTile(<Cpu strokeWidth={1.9} />)} title="Modelo integrado" tag={<Badge tone="accent">Sin instalar nada</Badge>}>
-          acta descarga un modelo y lo ejecuta en tu Mac.
-        </Option>
-        <Option id="local" current={ai.choice} onPick={pick} logo={iconTile(<Laptop strokeWidth={1.9} />)} title="Ollama o LM Studio" tag={<Badge>Todo en tu Mac</Badge>}>
+        {OS === "macos" ? (
+          <Option id="builtIn" current={ai.choice} onPick={pick} logo={iconTile(<Cpu strokeWidth={1.9} />)} title="Modelo integrado" tag={<Badge tone="accent">Sin instalar nada</Badge>}>
+            {say("acta descarga un modelo y lo ejecuta en tu Mac.")}
+          </Option>
+        ) : null}
+        <Option id="local" current={ai.choice} onPick={pick} logo={iconTile(<Laptop strokeWidth={1.9} />)} title="Ollama o LM Studio" tag={<Badge>{say("Todo en tu Mac")}</Badge>}>
           <LocalStatus local={local} />
         </Option>
         <Option id="nan" current={ai.choice} onPick={pick} logo={<BrandLogo brand="nan" />} title="NaN Builders" tag={<Badge tone="ok">{PRESETS.nan.tag}</Badge>}>

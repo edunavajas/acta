@@ -26,6 +26,20 @@ const BROWSERS = [
   "app.zen-browser.zen",
   "com.kagi.kagimacos",
   "com.duckduckgo.macos.browser",
+  // Windows: el nombre del ejecutable.
+  "chrome.exe",
+  "msedge.exe",
+  "firefox.exe",
+  "brave.exe",
+  "vivaldi.exe",
+  "opera.exe",
+  // Linux: el nombre del archivo .desktop.
+  "google-chrome",
+  "microsoft-edge",
+  "firefox",
+  "chromium",
+  "brave-browser",
+  "vivaldi-stable",
 ];
 
 /** Apps habituales, para añadirlas con un toque cuando están instaladas. */
@@ -39,6 +53,17 @@ export const MEETING_PRESETS: AppRule[] = [
   { bundleId: "com.brave.Browser", platform: "meet", isBrowser: true },
   { bundleId: "com.microsoft.edgemac", platform: "meet", isBrowser: true },
   { bundleId: "org.mozilla.firefox", platform: "meet", isBrowser: true },
+  { bundleId: "ms-teams.exe", platform: "teams", isBrowser: false },
+  { bundleId: "Zoom.exe", platform: "zoom", isBrowser: false },
+  { bundleId: "slack.exe", platform: "slack", isBrowser: false },
+  { bundleId: "chrome.exe", platform: "meet", isBrowser: true },
+  { bundleId: "msedge.exe", platform: "meet", isBrowser: true },
+  { bundleId: "firefox.exe", platform: "meet", isBrowser: true },
+  { bundleId: "teams-for-linux", platform: "teams", isBrowser: false },
+  { bundleId: "zoom", platform: "zoom", isBrowser: false },
+  { bundleId: "slack", platform: "slack", isBrowser: false },
+  { bundleId: "google-chrome", platform: "meet", isBrowser: true },
+  { bundleId: "firefox", platform: "meet", isBrowser: true },
 ];
 
 /** La regla más probable para una app: se enseña para confirmarla, no se aplica sola. */

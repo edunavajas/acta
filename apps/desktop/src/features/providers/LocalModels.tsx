@@ -5,6 +5,7 @@ import { useApi } from "../../app/ApiContext";
 import { BrandLogo } from "../../shared/brand/BrandLogo";
 import { Badge, Button, Disclosure, Select, Spinner, StatusDot, errorMessage } from "../../shared/ui/ui";
 import { PRESETS } from "./presets";
+import { say } from "../../shared/os";
 
 export type LocalKind = "ollama" | "lmStudio";
 
@@ -87,7 +88,7 @@ function RuntimeRow({ kind, rt, inUse, verb, onUse, onOpenUrl }: { kind: LocalKi
             </>
           ) : (
             <>
-              <Spinner /> Buscando en este Mac…
+              <Spinner /> {say("Buscando en este Mac…")}
             </>
           )}
         </span>
@@ -135,10 +136,10 @@ export function LocalModels({ detection, error, inUse = {}, verb = "Usar", onUse
       <div className="group-foot local-foot">
         {error ? (
           <span role="alert" className="error">
-            No se ha podido buscar Ollama ni LM Studio en este Mac: {error}
+            {say("No se ha podido buscar Ollama ni LM Studio en este Mac:")} {error}
           </span>
         ) : (
-          <span>Con un modelo local, ni el audio ni el texto de la reunión salen de tu Mac.</span>
+          <span>{say("Con un modelo local, ni el audio ni el texto de la reunión salen de tu Mac.")}</span>
         )}
         <Button small capsule variant="ghost" disabled={!detection} icon={<RotateCw size={12} strokeWidth={2.2} aria-hidden />} onClick={onRefresh}>
           Volver a buscar

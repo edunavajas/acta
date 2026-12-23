@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { ModelDownload, ModelStatus } from "../../api";
 import { Button, ProgressBar, StatusDot } from "../../shared/ui/ui";
 import { Group, Section } from "./fields";
+import { say } from "../../shared/os";
 
 export const MODEL_LABEL: Record<string, string> = {
   asr: "Transcripción",
@@ -40,7 +41,7 @@ interface Props {
 
 export function ModelsSection({ models, downloads, onDownload, error, onRetry }: Props) {
   return (
-    <Section title="Modelos" hint="Los modelos de voz viven en tu Mac. Se descargan una sola vez y después todo funciona sin conexión.">
+    <Section title="Modelos" hint={say("Los modelos de voz viven en tu Mac. Se descargan una sola vez y después todo funciona sin conexión.")}>
       {error ? (
         <div className="card inline-error">
           <span role="alert" className="error">

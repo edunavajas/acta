@@ -12,6 +12,7 @@ import { AboutStep, type AboutState } from "./AboutStep";
 import { AiStep } from "./AiStep";
 import { aiProblem, applyAi, initialAi, secretIdFor, type AiState } from "./aiChoice";
 import { DetectionStep, DoneStep, ModelsStep, PermissionsStep, WelcomeStep, type SummaryLine } from "./steps";
+import { say } from "../../shared/os";
 
 const STEPS = ["Bienvenida", "Sobre ti", "Permisos", "Transcripción", "Inteligencia artificial", "Detección", "Listo"] as const;
 const ABOUT = 1;
@@ -227,7 +228,7 @@ export function Onboarding({ onClose }: { onClose(): void }) {
               permissions={permissions}
               error={permissionError ?? permissionsLoadError}
               onRequest={(k) => permission(api.permissionsRequest(k), "No se ha podido pedir el permiso")}
-              onOpen={(k) => permission(api.openSystemSettings(k), "No se ha podido abrir Ajustes del Sistema")}
+              onOpen={(k) => permission(api.openSystemSettings(k), say("No se ha podido abrir Ajustes del Sistema"))}
               onRefresh={refreshPermissions}
             />
           ) : null}
