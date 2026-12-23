@@ -323,6 +323,7 @@ jobs:
           path: paquete
 
       - name: Tarjetas de sonido virtuales
+        timeout-minutes: 10
         shell: pwsh
         run: scripts/e2e/windows-audio.ps1
 
