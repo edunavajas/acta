@@ -11,7 +11,6 @@ use async_trait::async_trait;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tokio::process::Command;
 
 #[derive(Debug, Clone)]
 pub struct CursorCliProvider {
@@ -87,7 +86,7 @@ pub fn parse_models(stdout: &[u8]) -> Vec<String> {
 /// `cursor-agent models`, supervisado. Para «Reintentar con…» y el selector del chat.
 pub async fn list_models(binary: &Path, env: &BTreeMap<String, String>, timeout: Duration) -> PortResult<Vec<String>> {
     ensure_binary(binary, "cursor-agent").await?;
-    let mut cmd = Command::new(binary);
+    let mut cmd = cli_command(binary);
     cmd.arg("models").envs(env);
     let out = run_supervised(cmd, None, timeout).await?;
     if !out.status.success() {
@@ -117,7 +116,7 @@ impl LlmProvider for CursorCliProvider {
         }
         prompt.push_str(&flatten_messages(&request.messages));
 
-        let mut cmd = Command::new(&self.binary);
+        let mut cmd = cli_command(&self.binary);
         cmd.args(self.build_args()).envs(&self.env).current_dir(dir.path());
         let out = run_supervised(cmd, Some(prompt.into_bytes()), self.timeout).await?;
         if !out.status.success() {

@@ -10,7 +10,6 @@ use async_trait::async_trait;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tokio::process::Command;
 
 #[derive(Debug, Clone)]
 pub struct CodexCliProvider {
@@ -98,7 +97,7 @@ impl LlmProvider for CodexCliProvider {
         }
         prompt.push_str(&flatten_messages(&request.messages));
 
-        let mut cmd = Command::new(&self.binary);
+        let mut cmd = cli_command(&self.binary);
         cmd.args(self.build_args(schema_file.as_deref(), &out_file))
             .envs(&self.env)
             .current_dir(dir.path());
