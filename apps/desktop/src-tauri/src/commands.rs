@@ -195,7 +195,12 @@ fn login_item() -> ApiResult<AutoLaunch> {
 }
 
 /// Con este argumento la abre Windows al iniciar sesión: se queda en la bandeja.
-pub const AT_LOGIN: &str = "--al-iniciar-sesion";
+const AT_LOGIN: &str = "--al-iniciar-sesion";
+
+/// ¿La ha abierto Windows al iniciar sesión, y no la persona?
+pub fn at_login() -> bool {
+    std::env::args().any(|a| a == AT_LOGIN)
+}
 
 #[tauri::command]
 pub async fn launch_at_login_get() -> ApiResult<bool> {

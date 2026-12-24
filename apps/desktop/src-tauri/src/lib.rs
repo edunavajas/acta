@@ -40,7 +40,7 @@ use acta_core::PortResult;
 use acta_store::SqliteStore;
 use acta_store::secrets::KeychainSecretStore;
 use app::{AppCore, CoreDeps, Emit};
-use commands::Core;
+use commands::{at_login, Core};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
@@ -224,7 +224,7 @@ pub fn run() {
                 // La ventana nace oculta: así no se ve cambiar de tamaño ni aparece
                 // sola al encender el equipo.
                 fit::install(&handle);
-                if !std::env::args().any(|a| a == commands::AT_LOGIN) {
+                if !at_login() {
                     commands::show_main(&handle, None)?;
                 }
             }
@@ -301,7 +301,11 @@ pub fn run() {
                     set_overlay(&h, overlay::overlay_visible(&s.state));
                     tray::update(&h, &s);
                 }
-                core.after_processing().await;
+                // Usa la IA (con el modelo integrado, unos 2 GB): recién encendido el
+                // equipo no toca. Se repite después de cada reunión.
+                if !at_login() {
+                    core.after_processing().await;
+                }
             });
             Ok(())
         })
