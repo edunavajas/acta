@@ -25,6 +25,7 @@
         "resizable": false,
         "shadow": false,
         "focus": false,
+        "focusable": false,
         "visible": false
       }
     ],
@@ -38,7 +39,6 @@
   },
   "bundle": {
     "targets": [
-      "msi",
       "nsis"
     ]
   }
