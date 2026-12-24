@@ -22,6 +22,20 @@ use windows::Win32::UI::WindowsAndMessaging::{DI_NORMAL, DestroyIcon, DrawIconEx
 use windows::core::{HSTRING, PWSTR};
 
 const APP_PATHS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths";
+/// La lista de Configuración › Aplicaciones, con la de las apps de 32 bits.
+const UNINSTALL: [&str; 2] = [
+    r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+    r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+];
+/// Apps de reunión que no siempre se apuntan en el registro: variable de la
+/// carpeta y ruta dentro de ella.
+const USUAL_PLACES: [(&str, &str); 5] = [
+    ("APPDATA", r"Zoom\bin\Zoom.exe"),
+    ("ProgramFiles", r"Zoom\bin\Zoom.exe"),
+    ("ProgramFiles(x86)", r"Zoom\bin\Zoom.exe"),
+    ("LOCALAPPDATA", r"slack\slack.exe"),
+    ("ProgramFiles", r"Slack\slack.exe"),
+];
 
 /// Valor de texto del registro. `name` vacío = valor por defecto de la clave.
 pub fn registry_text(root: HKEY, key: &str, name: &str) -> Option<String> {
@@ -154,8 +168,19 @@ fn icon(path: &Path, px: u32) -> Option<Vec<u8>> {
     }
 }
 
-/// Ejecutables conocidos: los del registro («App Paths»), los alias de las apps
-/// de la tienda (`ms-teams.exe`) y los que tienen una ventana abierta.
+/// Ejecutable del icono con el que una app sale en la lista de instaladas:
+/// `"C:\…\Zoom.exe",0`. Los desinstaladores y los `.ico` no dicen cuál es.
+fn icon_exe(display_icon: &str) -> Option<PathBuf> {
+    let (path, _) = display_icon.rsplit_once(',').filter(|(_, n)| n.trim().parse::<i32>().is_ok()).unwrap_or((display_icon, ""));
+    let path = PathBuf::from(path.trim().trim_matches('"'));
+    let name = path.file_name()?.to_string_lossy().to_lowercase();
+    let helper = ["unins", "setup", "install", "update"].iter().any(|w| name.contains(w));
+    (name.ends_with(".exe") && !helper).then_some(path)
+}
+
+/// Ejecutables conocidos: los del registro («App Paths»), los de la lista de
+/// apps instaladas (Zoom se instala por usuario y solo está ahí), los alias de
+/// las apps de la tienda (`ms-teams.exe`) y los que tienen una ventana abierta.
 pub fn installed(icons_dir: &Path, icon_px: u32) -> std::io::Result<Vec<InstalledAppWire>> {
     std::fs::create_dir_all(icons_dir)?;
     let mut found: BTreeMap<String, PathBuf> = BTreeMap::new();
@@ -164,6 +189,20 @@ pub fn installed(icons_dir: &Path, icon_px: u32) -> std::io::Result<Vec<Installe
             if let Some(path) = registry_text(root, &format!(r"{APP_PATHS}\{exe}"), "") {
                 found.insert(exe.to_lowercase(), PathBuf::from(path.trim_matches('"')));
             }
+        }
+    }
+    let mut add = |path: PathBuf| {
+        if let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).filter(|_| path.is_file()) {
+            found.entry(name).or_insert(path);
+        }
+    };
+    for (root, list) in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE].into_iter().flat_map(|r| UNINSTALL.map(|u| (r, u))) {
+        let icons = subkeys(root, list).into_iter().filter_map(|app| registry_text(root, &format!(r"{list}\{app}"), "DisplayIcon"));
+        icons.filter_map(|i| icon_exe(&i)).for_each(&mut add);
+    }
+    for (dir, file) in USUAL_PLACES {
+        if let Some(dir) = std::env::var_os(dir) {
+            add(PathBuf::from(dir).join(file));
         }
     }
     let aliases = std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join(r"Microsoft\WindowsApps"));
@@ -214,6 +253,18 @@ mod tests {
         let rgba = icon(&path, 32).unwrap();
         assert!(rgba.iter().any(|b| *b != 0));
         assert!(process_path(std::process::id()).unwrap().to_string_lossy().ends_with(".exe"));
+    }
+
+    #[test]
+    fn the_icon_of_an_installed_app_tells_its_executable() {
+        let exe = |s: &str| icon_exe(s).map(|p| p.to_string_lossy().into_owned());
+        let zoom = r"C:\Users\José Pérez\AppData\Roaming\Zoom\bin\Zoom.exe";
+        assert_eq!(exe(zoom).as_deref(), Some(zoom));
+        assert_eq!(exe(&format!("\"{zoom}\",0")).as_deref(), Some(zoom));
+        assert_eq!(exe(&format!("{zoom},-101")).as_deref(), Some(zoom));
+        assert_eq!(exe(r"C:\Users\ana\AppData\Local\slack\app.ico"), None);
+        assert_eq!(exe(r"C:\Program Files\Cosa\unins000.exe"), None);
+        assert_eq!(exe(r"C:\Users\ana\AppData\Local\Microsoft\OneDrive\26\OneDriveSetup.exe,-101"), None);
     }
 
     #[test]
