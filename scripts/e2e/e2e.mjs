@@ -3,7 +3,7 @@
 // guarda capturas. Compara el texto obtenido con el esperado.
 //
 // node scripts/e2e/e2e.mjs <ejecutable de acta> <carpeta con los WAV> <carpeta de salida>
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -119,6 +119,14 @@ try {
   settings.transcription.language = "es";
   settings.onboarding.completed = true;
   await invoke("settings_update", { settings });
+
+  if (isWindows) {
+    const entry = () => spawnSync("reg", ["query", String.raw`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "/v", "acta"], { encoding: "utf8" }).stdout;
+    check((await invoke("launch_at_login_get")) === false, "recién instalada, acta no se abre sola al iniciar sesión");
+    check((await invoke("launch_at_login_set", { enabled: true })) === true, "se puede activar «Abrir acta al iniciar sesión»");
+    check(entry().includes(`"${binary}" --al-iniciar-sesion`), `Windows la abrirá al iniciar sesión: ${entry().trim().split("\n").pop()}`);
+    check((await invoke("launch_at_login_set", { enabled: false })) === false && !entry().includes(binary), "y se puede quitar");
+  }
 
   for (const p of await invoke("permissions_status")) say(`permiso ${p.kind}: ${p.status}`);
   const inputs = await invoke("audio_inputs_list");

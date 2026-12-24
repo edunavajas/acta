@@ -178,7 +178,11 @@ pub async fn main_window_show(app: AppHandle, meeting_id: Option<MeetingId>) -> 
 /// desinstalador), que también se apaga desde Configuración › Aplicaciones › Inicio.
 fn login_item() -> ApiResult<AutoLaunch> {
     let mut item = AutoLaunchBuilder::new();
-    item.set_macos_launch_mode(MacOSLaunchMode::SMAppService);
+    if cfg!(target_os = "macos") {
+        // Solo aquí: con este modo la librería exige un sistema «13 o superior» en
+        // cualquier plataforma, y Windows 11 dice que es el 10.0.
+        item.set_macos_launch_mode(MacOSLaunchMode::SMAppService);
+    }
     if cfg!(windows) {
         let exe = std::env::current_exe().map_err(internal)?;
         // Entre comillas: la carpeta del usuario suele llevar espacios.
