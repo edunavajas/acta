@@ -214,7 +214,8 @@ mod tests {
         std::fs::write(&js, "").unwrap();
         let cmd = cli_command(&shim);
         assert_eq!(cmd.as_std().get_program(), "node");
-        assert_eq!(cmd.as_std().get_args().collect::<Vec<_>>(), [js.as_os_str()]);
+        // Como rutas: en Windows, `/` y `\` separan igual.
+        assert_eq!(cmd.as_std().get_args().map(Path::new).collect::<Vec<_>>(), [js.as_path()]);
         std::fs::write(dir.path().join("node.exe"), "").unwrap();
         assert_eq!(cli_command(&shim).as_std().get_program(), dir.path().join("node.exe").as_os_str());
     }
@@ -227,7 +228,7 @@ mod tests {
         std::fs::write(&exe, "").unwrap();
         let shim = dir.path().join("claude.CMD");
         std::fs::write(&shim, "@\"%~dp0\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe\"   %*\r\n").unwrap();
-        assert_eq!(cli_command(&shim).as_std().get_program(), exe.as_os_str());
+        assert_eq!(Path::new(cli_command(&shim).as_std().get_program()), exe);
         assert_eq!(cli_command(Path::new("/usr/bin/claude")).as_std().get_program(), "/usr/bin/claude");
         assert_eq!(npm_shim_target("powershell -File \"%~dp0cursor-agent.ps1\" %*"), None);
     }
