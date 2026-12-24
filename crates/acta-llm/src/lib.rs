@@ -17,6 +17,8 @@
 
 pub mod chat;
 pub mod cleanup;
+#[cfg(windows)]
+mod job;
 pub mod live;
 pub mod local;
 pub mod minutes;

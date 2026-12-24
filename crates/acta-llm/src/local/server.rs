@@ -213,6 +213,10 @@ impl LlamaSupervisor {
             cmd.spawn()
         };
         let child = spawned.map_err(|e| PortError::Unavailable(format!("no se pudo lanzar llama-server: {e}")))?;
+        #[cfg(windows)]
+        if let Some(handle) = child.raw_handle() {
+            crate::job::tie(handle);
+        }
         let mut running = Running { child, base_url: format!("http://127.0.0.1:{port}"), spec: spec.clone() };
         if let (Some(p), Some(pid)) = (&spec.pid_file, running.child.id()) {
             if let Some(dir) = p.parent() {

@@ -104,6 +104,7 @@ dependencies = [
  "tokio",
  "tracing",
  "unicode-normalization",
+ "windows",
  "zip",
 ]
 
