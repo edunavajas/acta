@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { ModelDownload, ModelStatus } from "../../api";
 import { Button, ProgressBar, StatusDot } from "../../shared/ui/ui";
 import { Group, Section } from "./fields";
+import { OS, say } from "../../shared/os";
 
 export const MODEL_LABEL: Record<string, string> = {
   asr: "Transcripción",
@@ -12,7 +13,7 @@ export const MODEL_LABEL: Record<string, string> = {
 /** Id de producto del backend → nombre legible (un solo mapa). */
 export const MODEL_PRODUCT: Record<string, string> = {
   "parakeet-tdt-0.6b-v3": "Parakeet TDT 0.6B v3 · NVIDIA",
-  "speaker-diarization": "pyannote community-1 · FluidAudio",
+  "speaker-diarization": OS === "macos" ? "pyannote community-1 · FluidAudio" : "pyannote 3.0 y WeSpeaker · sherpa-onnx",
   "silero-vad": "Silero VAD",
 };
 export const modelProductName = (m: ModelStatus): string | null => (m.modelId ? (MODEL_PRODUCT[m.modelId] ?? null) : null);
@@ -40,7 +41,7 @@ interface Props {
 
 export function ModelsSection({ models, downloads, onDownload, error, onRetry }: Props) {
   return (
-    <Section title="Modelos" hint="Los modelos de voz viven en tu Mac. Se descargan una sola vez y después todo funciona sin conexión.">
+    <Section title="Modelos" hint={say("Los modelos de voz viven en tu Mac. Se descargan una sola vez y después todo funciona sin conexión.")}>
       {error ? (
         <div className="card inline-error">
           <span role="alert" className="error">

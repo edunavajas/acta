@@ -3,6 +3,7 @@ import type { AppInfo, Settings, UpdateStatus } from "../../api";
 import { ActaMark } from "../../shared/brand/ActaMark";
 import { Button, Disclosure, Spinner } from "../../shared/ui/ui";
 import { Field, Group, Row, Section, ToggleRow } from "./fields";
+import { say } from "../../shared/os";
 
 function checkLabel(status: UpdateStatus | null, busy: boolean): string {
   if (busy) return "Buscando…";
@@ -50,7 +51,7 @@ export function AboutSection({
         <ActaMark size={64} />
         <div>
           <p className="about-name">acta</p>
-          <p className="muted">Tus reuniones, transcritas y resumidas en tu Mac.</p>
+          <p className="muted">{say("Tus reuniones, transcritas y resumidas en tu Mac.")}</p>
         </div>
       </div>
       <Group>
@@ -81,7 +82,7 @@ export function AboutSection({
             Abrir carpeta de datos
           </Button>
         </Row>
-        <Row label="macOS">
+        <Row label={say("macOS")}>
           <span className="muted num selectable">{info?.macosVersion ?? "Desconocido"}</span>
         </Row>
         <Row label="Componente de captura" hint="El ayudante nativo que graba el audio y detecta las reuniones.">

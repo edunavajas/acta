@@ -12,7 +12,6 @@ use async_trait::async_trait;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tokio::process::Command;
 
 const ISOLATED_OPENCODE_CONFIG: &str = r#"{
   "$schema": "https://opencode.ai/config.json",
@@ -174,7 +173,7 @@ pub async fn list_models(
     timeout: Duration,
 ) -> PortResult<Vec<String>> {
     ensure_binary(binary, "opencode").await?;
-    let mut cmd = Command::new(binary);
+    let mut cmd = cli_command(binary);
     cmd.arg("models").envs(env);
     let out = run_supervised(cmd, None, timeout).await?;
     if !out.status.success() {
@@ -278,7 +277,7 @@ impl LlmProvider for OpenCodeCliProvider {
         }
         prompt.push_str(&flatten_messages(&request.messages));
 
-        let mut cmd = Command::new(&self.binary);
+        let mut cmd = cli_command(&self.binary);
         cmd.args(Self::build_args_for(effective_model.as_deref()))
             .envs(&self.env)
             .current_dir(dir.path());

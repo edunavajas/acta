@@ -10,7 +10,8 @@
         "height": 800,
         "minWidth": 900,
         "minHeight": 600,
-        "transparent": false
+        "transparent": false,
+        "visible": false
       },
       {
         "label": "overlay",
@@ -25,6 +26,7 @@
         "resizable": false,
         "shadow": false,
         "focus": false,
+        "focusable": false,
         "visible": false
       }
     ],
@@ -38,7 +40,6 @@
   },
   "bundle": {
     "targets": [
-      "msi",
       "nsis"
     ]
   }

@@ -4,6 +4,7 @@
 import type { CliDetection, SecretRef, Settings } from "../../api";
 import type { LocalKind } from "../providers/LocalModels";
 import { PRESETS, assignAll, presetOf, upsertPreset, type PresetId } from "../providers/presets";
+import { say } from "../../shared/os";
 
 export type AiChoice = "claudeCode" | "codex" | "cursor" | "openCode" | "builtIn" | "local" | "nan" | "own";
 export type OwnService = "openAi" | "anthropic" | "openRouter" | "custom";
@@ -106,17 +107,17 @@ export function aiProblem(ai: AiState, cli: CliDetection | null, cliPending: boo
     case null:
       return null;
     case "claudeCode":
-      return cliPending || cli?.claude ? null : "Claude Code no está instalado en este Mac. Elige otra opción o instálalo y vuelve a buscar.";
+      return cliPending || cli?.claude ? null : say("Claude Code no está instalado en este Mac. Elige otra opción o instálalo y vuelve a buscar.");
     case "codex":
-      return cliPending || cli?.codex ? null : "Codex no está instalado en este Mac. Elige otra opción o instálalo y vuelve a buscar.";
+      return cliPending || cli?.codex ? null : say("Codex no está instalado en este Mac. Elige otra opción o instálalo y vuelve a buscar.");
     case "cursor":
-      return cliPending || cli?.cursor ? null : "Cursor Agent no está instalado en este Mac. Elige otra opción o instálalo y vuelve a buscar.";
+      return cliPending || cli?.cursor ? null : say("Cursor Agent no está instalado en este Mac. Elige otra opción o instálalo y vuelve a buscar.");
     case "openCode":
-      return cliPending || cli?.opencode ? null : "OpenCode no está instalado en este Mac. Elige otra opción o instálalo y vuelve a buscar.";
+      return cliPending || cli?.opencode ? null : say("OpenCode no está instalado en este Mac. Elige otra opción o instálalo y vuelve a buscar.");
     case "builtIn":
       return ai.builtIn ? null : "Descarga un modelo y pulsa «Elegir» para continuar.";
     case "local":
-      return ai.local?.model ? null : "Elige un modelo de los que tienes en tu Mac.";
+      return ai.local?.model ? null : say("Elige un modelo de los que tienes en tu Mac.");
     case "nan":
       if (!ai.nan.apiKey) return "Guarda la clave de API de NaN Builders para continuar.";
       return ai.nan.model ? null : "Elige un modelo.";

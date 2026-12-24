@@ -11,6 +11,7 @@
 use serde_json::Value;
 
 const WINDOWS_CONF: &str = include_str!("../tauri.windows.conf.json");
+const LINUX_CONF: &str = include_str!("../tauri.linux.conf.json");
 
 /// Claves de ventana que solo existen en macOS y que no deben reaparecer.
 const MACOS_ONLY: [&str; 6] = [
@@ -53,7 +54,7 @@ fn the_windows_are_redeclared_whole_and_without_macos_keys() {
 }
 
 #[test]
-fn the_bundle_declares_windows_targets() {
+fn windows_ships_only_the_nsis_installer() {
     let conf = conf();
     let targets: Vec<&str> = conf["bundle"]["targets"]
         .as_array()
@@ -61,5 +62,31 @@ fn the_bundle_declares_windows_targets() {
         .iter()
         .filter_map(|t| t.as_str())
         .collect();
-    assert_eq!(targets, ["msi", "nsis"]);
+    assert_eq!(targets, ["nsis"]);
+}
+
+/// Sin ellas acta no se abre en un Windows recién instalado.
+#[test]
+fn the_installer_puts_the_visual_c_libraries_next_to_the_app() {
+    let bundle: Value = serde_json::from_str(include_str!("../tauri.bundle.windows.conf.json")).expect("JSON válido");
+    let resources = bundle["bundle"]["resources"].as_object().expect("falta bundle.resources");
+    for dll in ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"] {
+        assert_eq!(resources.get(&format!("windows-crt/{dll}")).and_then(Value::as_str), Some(dll), "falta {dll}");
+    }
+}
+
+/// Linux comparte ventanas y scope con Windows: solo cambian los paquetes, que en
+/// Windows un clic en la pastilla no quita el foco a la app de la reunión y que la
+/// ventana principal nace oculta (al iniciar sesión se queda en la bandeja).
+#[test]
+fn linux_uses_the_same_windows_and_scope_with_its_own_packages() {
+    let linux: Value = serde_json::from_str(LINUX_CONF).expect("tauri.linux.conf.json no es JSON válido");
+    let mut windows = conf()["app"].clone();
+    let focusable = windows["windows"][1].as_object_mut().expect("overlay").remove("focusable");
+    assert_eq!(focusable, Some(Value::Bool(false)));
+    let visible = windows["windows"][0].as_object_mut().expect("main").remove("visible");
+    assert_eq!(visible, Some(Value::Bool(false)));
+    assert_eq!(linux["app"], windows);
+    assert_eq!(linux["bundle"]["targets"], serde_json::json!(["deb", "appimage"]));
+    assert!(linux["bundle"]["linux"]["deb"]["depends"].to_string().contains("libpipewire-0.3-0"));
 }

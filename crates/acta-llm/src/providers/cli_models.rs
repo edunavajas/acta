@@ -2,7 +2,7 @@
 //! Ajustes y «Reintentar con…». Un solo sitio: aliases de Claude, `codex debug
 //! models`, `cursor-agent models` y `opencode models`.
 
-use super::common::{ensure_binary, tail};
+use super::common::{cli_command, ensure_binary, tail};
 use super::cursor;
 use super::opencode;
 use acta_core::{PortError, PortResult};
@@ -11,7 +11,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
-use tokio::process::Command;
 
 use crate::process::run_supervised;
 
@@ -81,7 +80,7 @@ pub fn parse_codex_models(stdout: &[u8]) -> PortResult<Vec<String>> {
 
 async fn list_codex(binary: &Path, env: &BTreeMap<String, String>, timeout: Duration) -> PortResult<Vec<String>> {
     ensure_binary(binary, "codex").await?;
-    let mut cmd = Command::new(binary);
+    let mut cmd = cli_command(binary);
     cmd.args(["debug", "models"]).envs(env);
     let out = run_supervised(cmd, None, timeout).await?;
     if !out.status.success() {

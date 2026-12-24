@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- Reunión simulada: usa el micrófono, reproduce a «los demás» y cambia de diapositiva. -->
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <title>Meet – abc-defg-hij</title>
+    <style>
+      body { margin: 0; font: 700 64px sans-serif; display: grid; place-items: center; height: 100vh; }
+    </style>
+  </head>
+  <body>
+    <div id="slide">Sala de espera</div>
+    <audio id="others" src="/system.wav" preload="auto"></audio>
+    <script>
+      const report = (m) => fetch("/informe", { method: "POST", body: m });
+      const slides = [
+        ["Resultados del trimestre", "#0b3d91", "#ffffff"],
+        ["Plan de lanzamiento", "#fff3c4", "#222222"],
+        ["Próximos pasos", "#12633a", "#ffffff"],
+      ];
+      const slide = document.getElementById("slide");
+      const show = (i) => {
+        const [text, back, front] = slides[i % slides.length];
+        document.body.style.background = back;
+        document.body.style.color = front;
+        slide.innerHTML = `${text}<ul style="font-size:36px">${"<li>Punto del día con sus detalles</li>".repeat(2 + (i % 3) * 2)}</ul>`;
+      };
+      (async () => {
+        const raw = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+        window.stream = await navigator.mediaDevices.getUserMedia({ audio: raw });
+        await report(`micrófono abierto: ${window.stream.getAudioTracks()[0].label}`);
+        while ((await (await fetch("/fase")).text()) !== "hablar") await new Promise((r) => setTimeout(r, 200));
+        let i = 0;
+        show(i);
+        setInterval(() => show(++i), 9000);
+        await document.getElementById("others").play();
+        await report("reproduciendo a los demás");
+      })().catch((e) => report(`fallo: ${e}`));
+    </script>
+  </body>
+</html>

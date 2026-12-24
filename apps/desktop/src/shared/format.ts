@@ -1,4 +1,5 @@
 import type { ActionItem, Escaleta, Platform, Tema } from "../api";
+import { say } from "./os";
 
 const pad = (n: number): string => n.toString().padStart(2, "0");
 
@@ -147,6 +148,11 @@ const KNOWN_APPS: Record<string, string> = {
   "org.mozilla.firefox": "Firefox",
   "com.cisco.webexmeetingsapp": "Webex",
   "com.hnc.Discord": "Discord",
+  "ms-teams.exe": "Microsoft Teams",
+  "teams.exe": "Microsoft Teams (clásico)",
+  "msedge.exe": "Microsoft Edge",
+  "chrome.exe": "Google Chrome",
+  "teams-for-linux": "Teams for Linux",
 };
 const GENERIC_SEGMENTS = new Set(["com", "org", "net", "io", "us", "co", "app", "mac", "macos", "desktop", "client"]);
 
@@ -156,7 +162,7 @@ export function appDisplayName(bundleId: string, installedName?: string | null):
   if (known) return known;
   // El nombre con el que la app está instalada en este Mac, si se conoce.
   if (installedName?.trim()) return installedName.trim();
-  const segments = bundleId.split(".").filter((s) => s && !GENERIC_SEGMENTS.has(s.toLowerCase()));
+  const segments = bundleId.replace(/\.exe$/i, "").split(".").filter((s) => s && !GENERIC_SEGMENTS.has(s.toLowerCase()));
   const raw = segments[segments.length - 1] ?? bundleId;
   return raw
     .split(/[-_\s]+/)
@@ -194,7 +200,7 @@ const ERROR_RULES: ErrorRule[] = [
   { test: /429|rate limit|quota|cuota|overloaded|529/i, title: "El proveedor de IA está saturado", hint: "Has llegado al límite de uso o el servicio va cargado. Reinténtalo en unos minutos.", llm: true },
   { test: /model.*(download|descarg)|not downloaded|sin descargar/i, title: "Falta descargar un modelo de voz", hint: "Descárgalo en Ajustes → Modelos y vuelve a intentarlo." },
   { test: /network|red\b|connection|conexi|dns|offline|ECONN/i, title: "No hay conexión con la IA", hint: "Comprueba la red. La transcripción es local, pero el acta necesita al proveedor.", llm: true },
-  { test: /permission|permiso|denied|denegad/i, title: "Falta un permiso de macOS", hint: "Revísalo en Ajustes → Permisos." },
+  { test: /permission|permiso|denied|denegad/i, title: say("Falta un permiso de macOS"), hint: "Revísalo en Ajustes → Permisos." },
   {
     test: /json|schema|parse|esquema|formato/i,
     title: (c) => `${c.provider ?? "La IA"} ha respondido con un formato que acta no entiende`,

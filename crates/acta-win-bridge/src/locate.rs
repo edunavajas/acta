@@ -4,8 +4,8 @@
 //! 1. Variable de entorno `ACTA_WIN_SIDECAR`, para una ruta explícita.
 //! 2. Junto al ejecutable de la app: `acta-win.exe` (y `acta-win-<triple>.exe`
 //!    Tauri `externalBin` le añade el triple de destino al empaquetar).
-//! 3. Desarrollo: `sidecars/acta-win/target/{debug,release}/acta-win.exe` del
-//!    repo (`CARGO_MANIFEST_DIR` de este crate).
+//! 3. Desarrollo: `target/{debug,release}/acta-win.exe` del repo
+//!    (`CARGO_MANIFEST_DIR` de este crate).
 //!
 //! Si no aparece en ninguno, el error dice qué se buscó y dónde: el lado de la
 //! app lo convierte en el motivo de "no disponible" (nada de pánicos).
@@ -22,7 +22,7 @@ pub fn locate_sidecar(explicit: Option<&Path>) -> PortResult<PathBuf> {
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(Path::to_path_buf));
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sidecars/acta-win/target");
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
     let candidates = candidates(explicit, env.as_deref(), exe_dir.as_deref(), &repo);
     candidates
         .iter()
@@ -58,7 +58,7 @@ mod tests {
     /// los perfiles de desarrollo. Se compara por `Path`, no por cadenas.
     #[test]
     fn env_then_exe_dir_then_repo() {
-        let repo_target = Path::new("/repo").join("sidecars/acta-win/target");
+        let repo_target = Path::new("/repo").join("target");
         let c = candidates(
             None,
             Some(Path::new("/env/acta-win.exe")),

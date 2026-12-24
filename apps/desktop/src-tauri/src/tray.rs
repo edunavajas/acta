@@ -6,7 +6,7 @@ use acta_core::api::SessionSnapshot;
 use acta_core::recording::{PromptAnswer, SessionState};
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
 const TRAY_ID: &str = "acta";
@@ -52,6 +52,24 @@ pub fn session_items(state: &SessionState, elapsed_ms: u64) -> Vec<TrayItem> {
         // Procesar no bloquea una grabación nueva.
         SessionState::Processing { .. } => vec![entry("status", "Procesando…", false), record()],
     }
+}
+
+/// Sesión que no se puede dejar a medias al cerrar la ventana.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn keeps_open(state: &SessionState) -> bool {
+    !matches!(state, SessionState::Idle | SessionState::Ready { .. } | SessionState::Failed { .. } | SessionState::Detected { .. })
+}
+
+/// ¿Hay quien enseñe el icono? GNOME de serie no tiene bandeja.
+#[cfg(target_os = "linux")]
+pub fn has_host() -> bool {
+    use zbus::blocking::{Connection, fdo::DBusProxy};
+    let ask = || {
+        let connection = Connection::session().ok()?;
+        let name = zbus::names::BusName::try_from("org.kde.StatusNotifierWatcher").ok()?;
+        DBusProxy::new(&connection).ok()?.name_has_owner(name).ok()
+    };
+    ask().unwrap_or(false)
 }
 
 /// ¿Mismas entradas salvo el texto? Entonces basta con cambiar el texto (el
@@ -140,7 +158,16 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("acta")
         .menu(&menu)
-        .show_menu_on_left_click(true)
+        // En Windows el clic izquierdo abre la app y el derecho saca el menú.
+        .show_menu_on_left_click(!cfg!(windows))
+        .on_tray_icon_event(|tray, event| {
+            if cfg!(windows)
+                && let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event
+                && let Err(e) = show_main(tray.app_handle(), None)
+            {
+                tracing::warn!("no se pudo abrir acta desde la bandeja: {e}");
+            }
+        })
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => {
                 let _ = show_main(app, None);
@@ -160,6 +187,14 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_the_window_never_cuts_a_recording() {
+        let id = acta_core::ids::MeetingId::from_u128(1);
+        assert!(keeps_open(&SessionState::Recovering { meeting_id: id }));
+        assert!(!keeps_open(&SessionState::Idle));
+        assert!(!keeps_open(&SessionState::Ready { meeting_id: id }));
+    }
     use acta_core::detection::{MeetingApp, Platform};
     use acta_core::ids::{MeetingId, PromptId};
     use acta_core::processing::ProcessingStep;

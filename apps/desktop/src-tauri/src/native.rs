@@ -1,4 +1,6 @@
-//! Adaptadores nativos (sidecar Swift en macOS) y su alternativa "no disponible".
+//! Adaptadores nativos y su alternativa "no disponible". El sidecar cambia con
+//! el sistema (Swift en macOS, `acta-win` y `acta-linux` en Rust), pero habla el
+//! mismo protocolo: los adaptadores son los mismos en los tres.
 
 use crate::unavailable::Unavailable;
 use acta_core::api::{AudioInput, ModelDownload, ModelStatus};
@@ -8,6 +10,7 @@ use acta_core::recording::AudioSource;
 use acta_core::screen::{ClipboardImporter, ScreenCapturer};
 use acta_core::transcription::{Diarizer, LiveTranscriber, Transcriber};
 use acta_core::{EventStream, PortResult};
+use acta_mac_bridge::client::{SidecarClient, SidecarConfig};
 use async_trait::async_trait;
 use std::sync::Arc;
 
@@ -69,8 +72,7 @@ pub struct NativePorts {
     pub macos_version: Option<String>,
     /// Por qué no hay sidecar (para el log y Ajustes).
     pub error: Option<String>,
-    #[cfg(target_os = "macos")]
-    pub client: Option<acta_mac_bridge::client::SidecarClient>,
+    pub client: Option<SidecarClient>,
 }
 
 impl NativePorts {
@@ -94,18 +96,15 @@ impl NativePorts {
             sidecar_version: None,
             macos_version: None,
             error: Some(reason),
-            #[cfg(target_os = "macos")]
             client: None,
         }
     }
 }
 
-#[cfg(target_os = "macos")]
-mod mac {
+/// Adaptadores sobre el protocolo del sidecar, comunes a los tres sistemas.
+mod sidecar {
     use super::*;
     use acta_core::layout::DataLayout;
-    use acta_mac_bridge::audio::MacAudioSource;
-    use acta_mac_bridge::client::{SidecarClient, SidecarConfig, locate_sidecar};
     use acta_mac_bridge::detection::MacMeetingDetector;
     use acta_mac_bridge::permissions::MacPermissions;
     use acta_mac_bridge::screen::{MacClipboardImporter, MacScreenCapturer};
@@ -199,24 +198,26 @@ mod mac {
         }
     }
 
-    /// Lanza el sidecar (`Contents/MacOS/acta-mac` en el bundle) y monta los adaptadores.
-    pub async fn start(layout: &DataLayout) -> NativePorts {
-        let binary = match locate_sidecar(None) {
+    /// Lanza el sidecar y monta los adaptadores. Si no está o no arranca, la app
+    /// abre igual y dice el motivo.
+    pub async fn mount(
+        layout: &DataLayout,
+        binary: PortResult<std::path::PathBuf>,
+        log: &str,
+        audio: impl FnOnce(SidecarClient) -> Arc<dyn AudioSource>,
+    ) -> NativePorts {
+        let binary = match binary {
             Ok(b) => b,
             Err(e) => return NativePorts::unavailable(e.to_string()),
         };
-        let config = SidecarConfig {
-            binary,
-            log_file: Some(layout.logs_dir().join("acta-mac.log")),
-            ..SidecarConfig::default()
-        };
+        let config = SidecarConfig { binary, log_file: Some(layout.logs_dir().join(log)), ..SidecarConfig::default() };
         let client = match SidecarClient::start(config).await {
             Ok(c) => c,
             Err(e) => return NativePorts::unavailable(e.to_string()),
         };
         let hello = client.hello_info();
         NativePorts {
-            audio: Arc::new(MacAudioSource::new(client.clone())),
+            audio: audio(client.clone()),
             detector: Arc::new(MacMeetingDetector::new(client.clone())),
             speakers: Arc::new(MacSpeakerNames::new(client.clone())),
             screen: Some(Arc::new(MacScreenCapturer::new(client.clone()))),
@@ -237,67 +238,66 @@ mod mac {
     }
 }
 
+/// `Contents/MacOS/acta-mac` en el bundle.
 #[cfg(target_os = "macos")]
-pub use mac::start;
-
-#[cfg(target_os = "windows")]
-mod win {
-    use super::*;
-    use acta_core::layout::DataLayout;
-    use acta_mac_bridge::client::{SidecarClient, SidecarConfig};
-    use acta_win_bridge::audio::WinAudioSource;
-    use acta_win_bridge::locate::locate_sidecar;
-
-    /// Lanza el sidecar de Windows y monta SOLO el audio (M2): el sidecar usa
-    /// `hello` + `capture.*` del protocolo v1. Detección, hablantes, pantalla,
-    /// transcripción y permisos siguen sin adaptador (M3-M5) y quedan como
-    /// "no disponible" con su motivo (nunca en silencio).
-    ///
-    /// Si el sidecar no está o no arranca, no hay pánico: la app abre con el
-    /// componente nativo "no disponible" y el motivo dice qué faltó y dónde se
-    /// buscó.
-    pub async fn start(layout: &DataLayout) -> NativePorts {
-        let binary = match locate_sidecar(None) {
-            Ok(b) => b,
-            Err(e) => return NativePorts::unavailable(e.to_string()),
-        };
-        let config = SidecarConfig {
-            binary,
-            log_file: Some(layout.logs_dir().join("acta-win.log")),
-            ..SidecarConfig::default()
-        };
-        let client = match SidecarClient::start(config).await {
-            Ok(c) => c,
-            Err(e) => return NativePorts::unavailable(e.to_string()),
-        };
-        let hello = client.hello_info();
-        let sin_adaptador = Arc::new(Unavailable("sin adaptador todavía en Windows (M3-M5)".to_owned()));
-        NativePorts {
-            audio: Arc::new(WinAudioSource::new(client.clone())),
-            detector: sin_adaptador.clone(),
-            speakers: sin_adaptador.clone(),
-            screen: None,
-            clipboard: None,
-            live: None,
-            transcriber: sin_adaptador.clone(),
-            diarizer: sin_adaptador.clone(),
-            permissions: sin_adaptador.clone(),
-            models: sin_adaptador.clone(),
-            meeting_info: sin_adaptador.clone(),
-            system: sin_adaptador.clone(),
-            devices: sin_adaptador.clone(),
-            sidecar_version: hello.as_ref().map(|h| h.sidecar_version.clone()),
-            macos_version: hello.map(|h| h.macos_version),
-            error: None,
-        }
-    }
+pub async fn start(layout: &acta_core::layout::DataLayout) -> NativePorts {
+    let binary = acta_mac_bridge::client::locate_sidecar(None);
+    sidecar::mount(layout, binary, "acta-mac.log", |c| Arc::new(acta_mac_bridge::audio::MacAudioSource::new(c))).await
 }
 
+/// `acta-win.exe`, junto a `acta.exe`.
 #[cfg(target_os = "windows")]
-pub use win::start;
+pub async fn start(layout: &acta_core::layout::DataLayout) -> NativePorts {
+    let binary = acta_win_bridge::locate::locate_sidecar(None);
+    sidecar::mount(layout, binary, "acta-win.log", |c| Arc::new(acta_win_bridge::audio::WinAudioSource::new(c))).await
+}
 
-/// Sistema sin adaptadores nativos todavía (Linux).
+/// `acta-linux`, junto al ejecutable (`/usr/bin` en el .deb, el montaje en AppImage).
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub async fn start(_layout: &acta_core::layout::DataLayout) -> NativePorts {
-    NativePorts::unavailable("plataforma no soportada todavía")
+pub async fn start(layout: &acta_core::layout::DataLayout) -> NativePorts {
+    let binary = linux::locate(std::env::var_os(linux::SIDECAR_ENV), std::env::current_exe().ok());
+    sidecar::mount(layout, binary, "acta-linux.log", |c| Arc::new(acta_mac_bridge::audio::MacAudioSource::new(c))).await
+}
+
+#[cfg(any(target_os = "linux", test))]
+mod linux {
+    use acta_core::{PortError, PortResult};
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    pub const SIDECAR_ENV: &str = "ACTA_LINUX_SIDECAR";
+    const NAMES: [&str; 2] = ["acta-linux", "acta-linux-x86_64-unknown-linux-gnu"];
+
+    /// La ruta de `ACTA_LINUX_SIDECAR` manda; si no, junto al ejecutable, que en
+    /// desarrollo es `target/{debug,release}`, donde cargo deja también el sidecar.
+    pub fn locate(env: Option<OsString>, exe: Option<PathBuf>) -> PortResult<PathBuf> {
+        let dir = exe.as_deref().and_then(Path::parent);
+        let candidates: Vec<PathBuf> =
+            env.map(PathBuf::from).into_iter().chain(dir.into_iter().flat_map(|d| NAMES.iter().map(|n| d.join(n)))).collect();
+        candidates
+            .iter()
+            .find(|p| p.is_file())
+            .cloned()
+            .ok_or_else(|| PortError::NotFound(format!("sidecar acta-linux no encontrado; se buscó en {candidates:?}")))
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::unwrap_used)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn the_env_path_wins_and_a_missing_sidecar_says_where_it_looked() {
+            let dir = tempfile::tempdir().unwrap();
+            let exe = dir.path().join("acta");
+            let e = locate(None, Some(exe.clone())).unwrap_err().to_string();
+            assert!(e.contains("acta-linux"), "{e}");
+            let (beside, other) = (dir.path().join("acta-linux"), dir.path().join("otro"));
+            std::fs::write(&beside, "").unwrap();
+            std::fs::write(&other, "").unwrap();
+            assert_eq!(locate(None, Some(exe.clone())).unwrap(), beside);
+            assert_eq!(locate(Some(other.clone().into()), Some(exe)).unwrap(), other);
+        }
+    }
 }

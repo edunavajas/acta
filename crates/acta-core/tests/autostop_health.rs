@@ -169,8 +169,9 @@ fn hcfg() -> HealthConfig {
     }
 }
 
+/// Con las reglas de macOS (ceros exactos = permiso denegado).
 fn monitor() -> HealthMonitor {
-    HealthMonitor::new(hcfg(), 30, &Track::ALL, T0)
+    HealthMonitor::new(hcfg(), 30, &Track::ALL, T0).with_zeros_meaning_denied(true)
 }
 
 fn feed(m: &mut HealthMonitor, track: Track, all_zero: bool, at: UnixMs) {
@@ -215,6 +216,47 @@ fn all_zero_frames_for_ten_seconds_raise_all_zeros_and_clear_on_signal() {
             == HealthIssue::TrackAllZeros {
                 track: Track::System
             }));
+}
+
+/// Real (24-dic-2026, Windows 11): con todos callados salía «probablemente falta
+/// el permiso de audio», un permiso que en Windows no existe.
+#[test]
+fn outside_macos_a_quiet_call_is_not_a_problem() {
+    let mut m = monitor().with_zeros_meaning_denied(false);
+    feed(&mut m, Track::System, false, T0);
+    for i in 1..3_000 {
+        let at = T0.plus_ms(i * 100);
+        feed(&mut m, Track::Mic, false, at);
+        feed(&mut m, Track::System, true, at);
+        m.on_segment_finalized(Track::Mic, at);
+        m.on_segment_finalized(Track::System, at);
+    }
+    assert!(raised(&m.tick(T0.plus_ms(299_900), None)).is_empty());
+}
+
+/// Pero si no ha sonado ni una vez, se dice; y se quita en cuanto suena.
+#[test]
+fn outside_macos_a_call_never_heard_warns_after_a_minute() {
+    let mut m = monitor().with_zeros_meaning_denied(false);
+    let never = HealthIssue::TrackAllZeros {
+        track: Track::System,
+    };
+    for i in 0..620 {
+        let at = T0.plus_ms(i * 100);
+        feed(&mut m, Track::Mic, false, at);
+        feed(&mut m, Track::System, true, at);
+        m.on_segment_finalized(Track::Mic, at);
+        m.on_segment_finalized(Track::System, at);
+        if i == 590 {
+            assert!(raised(&m.tick(at, None)).is_empty());
+        }
+    }
+    let w = m.tick(T0.plus_ms(61_900), None);
+    assert_eq!(raised(&w), vec![&never]);
+    assert!(!w[0].message.contains("permiso"), "{}", w[0].message);
+    feed(&mut m, Track::System, false, T0.plus_ms(62_000));
+    let w = m.tick(T0.plus_ms(62_100), None);
+    assert!(w.iter().any(|w| w.cleared && w.issue == never));
 }
 
 #[test]
@@ -418,6 +460,7 @@ fn mic_all_zeros_message_mentions_closed_lid_and_choosing_another_mic() {
 /// permiso del sistema para grabar», como si no se grabara nada. El audio iba
 /// bien: el aviso debe decir QUÉ falta y que solo afecta a las capturas.
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "el texto habla de los permisos de macOS; el de los demás: warnings_elsewhere…")]
 fn a_missing_permission_says_which_one_and_screen_recording_does_not_alarm_about_audio() {
     let mut m = monitor();
     m.on_permission_missing(PermissionKind::ScreenRecording, T0);
@@ -434,6 +477,7 @@ fn a_missing_permission_says_which_one_and_screen_recording_does_not_alarm_about
 /// Sin Accesibilidad no hay nombres de Teams: el aviso lo dice claro y no
 /// para la grabación (el audio sigue).
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "el texto habla de los permisos de macOS; el de los demás: warnings_elsewhere…")]
 fn accessibility_missing_says_acta_cannot_see_teams_names() {
     let mut m = monitor();
     m.on_permission_missing(PermissionKind::Accessibility, T0);
@@ -478,6 +522,7 @@ fn screen_permission_warning_stays_until_granted_and_then_clears() {
 /// anterior, o de una copia sin firma), el aviso dice cómo arreglarlo. Las
 /// releases van firmadas desde la 0.1.5: no puede decir que acta no lo está.
 #[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "el texto habla de los permisos de macOS; el de los demás: warnings_elsewhere…")]
 fn permission_warnings_explain_the_stale_grant() {
     for (kind, activado) in [(PermissionKind::ScreenRecording, "si ya está activado"), (PermissionKind::Accessibility, "si ya está activada")] {
         let mut m = monitor();
@@ -498,6 +543,22 @@ fn screen_permission_warning_says_it_retries() {
     let w = m.tick(T0.plus_ms(10), None);
     let msg = &w.iter().find(|w| matches!(w.issue, HealthIssue::PermissionMissing { .. })).expect("aviso").message;
     assert!(msg.contains("reintenta"), "{msg}");
+}
+
+/// En Windows y Linux no se manda a paneles de macOS que allí no existen.
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "en macOS manda el texto de sus permisos")]
+fn warnings_elsewhere_never_mention_macos_and_say_the_audio_is_fine() {
+    use PermissionKind as P;
+    for kind in [P::ScreenRecording, P::Microphone, P::SystemAudio, P::Accessibility, P::Automation] {
+        let mut m = monitor();
+        m.on_permission_missing(kind, T0);
+        let w = m.tick(T0.plus_ms(10), None);
+        let msg = &w.iter().find(|w| matches!(w.issue, HealthIssue::PermissionMissing { .. })).expect("aviso").message;
+        assert!(!msg.contains("Ajustes del Sistema") && !msg.contains("macOS") && !msg.contains("quita acta"), "{msg}");
+        let about_audio = matches!(kind, P::Microphone | P::SystemAudio);
+        assert!(about_audio || msg.contains("audio se graba bien"), "{msg}");
+    }
 }
 
 #[test]

@@ -183,7 +183,7 @@ describe("favourites, cleanup and the built-in local model (mock)", () => {
     const id = controls.state.meetings[0]!.meeting.id;
     controls.state.cleanup = [{ meetingId: id, title: "x", startedAt: 1, duration: 1, reasons: [], bytes: 1 }];
     const settings = await api.settingsGet();
-    expect(settings.cleanup).toEqual({ enabled: true, minAgeDays: 90, snoozedUntil: null });
+    expect(settings.cleanup).toEqual({ enabled: true, minAgeDays: 90, snoozedUntil: null, audioAfterDays: null });
     await api.settingsUpdate({ ...settings, cleanup: { ...settings.cleanup, enabled: false } });
     expect((await api.cleanupSuggestions()).candidates).toHaveLength(0);
   });

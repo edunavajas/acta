@@ -45,6 +45,10 @@ pub struct Meeting {
     /// el LLM y sale en el acta en su propia sección, sin atribuirla a nadie.
     #[serde(default)]
     pub user_note: Option<String>,
+    /// Cuándo se borró SOLO el audio (la transcripción, el acta y las capturas
+    /// siguen). `None` = no se ha borrado.
+    #[serde(default)]
+    pub audio_deleted_at: Option<UnixMs>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +74,7 @@ pub struct MeetingPatch {
     pub error: Option<Option<String>>,
     /// `Some(None)` borra la nota.
     pub user_note: Option<Option<String>>,
+    pub audio_deleted_at: Option<Option<UnixMs>>,
 }
 
 /// Fila de la lista de reuniones.

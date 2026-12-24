@@ -1,0 +1,4 @@
+# sherpa-onnx se enlaza estático con la CRT estática (/MT): el resto tiene que
+# usar la misma o el enlazado falla. Solo afecta a Windows.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

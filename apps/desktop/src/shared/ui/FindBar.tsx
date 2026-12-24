@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 import type { RefObject } from "react";
+import { say } from "../os";
 
 interface Props {
   label: string;
@@ -58,7 +59,7 @@ export function FindBar({ label, placeholder = "Buscar…", query, onQuery, coun
         </>
       ) : shortcut ? (
         <span className="kbd" aria-hidden>
-          ⌘F
+          {say("⌘F")}
         </span>
       ) : null}
     </div>

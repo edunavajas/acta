@@ -6,8 +6,10 @@ import { ChipsInput } from "../../shared/ui/ChipsInput";
 import { Avatar, Button, Disclosure, PlatformIcon, Segmented, Select } from "../../shared/ui/ui";
 import { MEETING_PRESETS, PLATFORM_OPTIONS, guessRule } from "./appRules";
 import { dictationApps } from "./dictationApps";
+import { AudioCleanup } from "./AudioCleanup";
 import { Field, Group, Row, Section, StepperRow, ToggleRow } from "./fields";
 import { languageOptions } from "./languages";
+import { OS, say } from "../../shared/os";
 
 interface SectionProps<K extends keyof Settings> {
   value: Settings[K];
@@ -48,8 +50,8 @@ interface GeneralProps {
 export function GeneralSection({ user, cleanup, onCleanup, transcription, titles, onTitles, onUser, onTranscription, voiceprints, voiceprintsError, onRetryVoiceprints, onForget, onReplayOnboarding, launchAtLogin, onLaunchAtLogin }: GeneralProps) {
   const ages = CLEANUP_AGES.some((a) => a.days === cleanup.minAgeDays) ? CLEANUP_AGES : [...CLEANUP_AGES, { days: cleanup.minAgeDays, label: `${cleanup.minAgeDays} días` }].sort((a, b) => a.days - b.days);
   return (
-    <Section title="General" hint="Todo se procesa en tu Mac. Lo único que sale es el texto que le mandas a tu proveedor de IA para escribir el acta.">
-      <Group title="Tú" foot="acta usa estos nombres para saber qué tareas y menciones son tuyas. No salen de tu Mac, salvo dentro del texto de la reunión que se envía al proveedor de IA que hayas elegido.">
+    <Section title="General" hint={say("Todo se procesa en tu Mac. Lo único que sale es el texto que le mandas a tu proveedor de IA para escribir el acta.")}>
+      <Group title="Tú" foot={say("acta usa estos nombres para saber qué tareas y menciones son tuyas. No salen de tu Mac, salvo dentro del texto de la reunión que se envía al proveedor de IA que hayas elegido.")}>
         <Row label="Tu nombre" hint={user.displayName.trim() ? undefined : "Sin tu nombre, acta no puede saber qué tareas son tuyas."}>
           <input aria-label="Tu nombre" placeholder="Nombre y apellido" autoComplete="off" value={user.displayName} onChange={(e) => onUser({ ...user, displayName: e.target.value })} />
         </Row>
@@ -63,8 +65,8 @@ export function GeneralSection({ user, cleanup, onCleanup, transcription, titles
       </Group>
 
       {launchAtLogin != null && onLaunchAtLogin ? (
-        <Group title="Arranque" foot="Se aplica al momento. También puedes quitarlo en Ajustes del Sistema › General › Ítems de inicio.">
-          <ToggleRow label="Abrir acta al iniciar sesión" hint="Así detecta tus reuniones desde que enciendes el Mac." checked={launchAtLogin} onChange={onLaunchAtLogin} />
+        <Group title="Arranque" foot={say("Se aplica al momento. También puedes quitarlo en Ajustes del Sistema › General › Ítems de inicio.")}>
+          <ToggleRow label="Abrir acta al iniciar sesión" hint={say("Así detecta tus reuniones desde que enciendes el Mac.")} checked={launchAtLogin} onChange={onLaunchAtLogin} />
         </Group>
       ) : null}
 
@@ -96,13 +98,19 @@ export function GeneralSection({ user, cleanup, onCleanup, transcription, titles
       </Group>
 
       {titles && onTitles ? (
-        <Group title="Títulos de las reuniones" foot="acta usa el nombre de la reunión que muestra Teams. Si no lo hay, puede buscarlo en tu Calendario; si tampoco, lo saca de lo que se habló. Un título que cambies tú no se toca nunca.">
-          <ToggleRow
-            label="Usar el calendario para titular reuniones"
-            hint="Busca en el Calendario de macOS (donde suele estar Outlook) el evento a la hora de la reunión. La primera vez pide permiso."
-            checked={titles.calendar}
-            onChange={(calendar) => onTitles({ ...titles, calendar })}
-          />
+        <Group title="Títulos de las reuniones" foot={OS === "macos" ? "acta usa el nombre de la reunión que muestra Teams. Si no lo hay, puede buscarlo en tu Calendario; si tampoco, lo saca de lo que se habló. Un título que cambies tú no se toca nunca." : "acta usa el nombre de la reunión que muestra Teams. Si no lo hay, lo saca de lo que se habló. Un título que cambies tú no se toca nunca."}>
+          {OS === "macos" ? (
+            <ToggleRow
+              label="Usar el calendario para titular reuniones"
+              hint={say("Busca en el Calendario de macOS (donde suele estar Outlook) el evento a la hora de la reunión. La primera vez pide permiso.")}
+              checked={titles.calendar}
+              onChange={(calendar) => onTitles({ ...titles, calendar })}
+            />
+          ) : (
+            <Row label="Usar el calendario para titular reuniones" hint={`No disponible en ${say("macOS")}: no hay un calendario común a todas las apps.`}>
+              <span className="muted">No disponible</span>
+            </Row>
+          )}
         </Group>
       ) : null}
 
@@ -152,6 +160,8 @@ export function GeneralSection({ user, cleanup, onCleanup, transcription, titles
         ) : null}
       </Group>
 
+      <AudioCleanup cleanup={cleanup} onCleanup={onCleanup} />
+
       {onReplayOnboarding ? (
         <Group title="Primeros pasos">
           <Row label="Bienvenida" hint="El recorrido inicial: permisos, modelos de voz, proveedor de IA y detección.">
@@ -193,10 +203,10 @@ export function RecordingSection({ autoStop, recording, inputs, onAutoStop, onRe
   const chosen = recording.micDeviceUid;
   return (
     <Section title="Grabación y autoparada" hint="Evita grabaciones eternas cuando la llamada acaba y nadie pulsa parar.">
-      <Group title="Micrófono" foot="Si el micrófono elegido no está conectado al empezar, acta graba de la entrada de macOS.">
+      <Group title="Micrófono" foot={say("Si el micrófono elegido no está conectado al empezar, acta graba de la entrada de macOS.")}>
         <Row label="Micrófono" hint="El que recoge tu voz. Elige el mismo que usas en la llamada.">
           <Select label="Micrófono" value={chosen ?? ""} onChange={(e) => onRecording({ ...recording, micDeviceUid: e.target.value || null })}>
-            <option value="">{systemDefault ? `Entrada de macOS (${systemDefault.name})` : "Entrada de macOS"}</option>
+            <option value="">{systemDefault ? say(`Entrada de macOS (${systemDefault.name})`) : say("Entrada de macOS")}</option>
             {inputs.map((i) => (
               <option key={i.uid} value={i.uid}>
                 {i.name}
@@ -363,7 +373,7 @@ export function DetectionSection({ value, onChange, apps }: DetectionProps) {
 export function ScreenSection({ value, onChange }: SectionProps<"screen">) {
   return (
     <Section title="Capturas" hint="Guarda las diapositivas que se comparten en la llamada y las enlaza con el tema y las tareas. Está apagado por defecto.">
-      <Group foot="Necesita el permiso de Grabación de pantalla. Solo captura la ventana compartida, nunca tu escritorio.">
+      <Group foot={`${OS === "macos" ? "Necesita el permiso de Grabación de pantalla. " : ""}En una reunión detectada solo captura su ventana. Si grabas a mano, sin una app de reunión, captura tu pantalla principal entera.${OS === "linux" ? " En Wayland, captura lo que elijas compartir." : ""}`}>
         <ToggleRow label="Capturar la pantalla compartida" hint="Una captura cada vez que cambia la diapositiva." checked={value.enabled} onChange={(enabled) => onChange({ ...value, enabled })} />
         <ToggleRow label="Borrar las candidatas que no se usen" hint="Al terminar, la IA elige las útiles y el resto se elimina." checked={value.pruneCandidates} onChange={(pruneCandidates) => onChange({ ...value, pruneCandidates })} />
       </Group>

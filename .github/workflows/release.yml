@@ -2,7 +2,8 @@ name: release
 
 # Publica una release al empujar un tag vX.Y.Z (que debe coincidir con la versión de tauri.conf.json)
 # y deja el cask de Homebrew actualizado en Casks/acta.rb de este mismo repo.
-# A mano (workflow_dispatch) solo compila y sube el .zip como artefacto: sirve de ensayo, no publica nada.
+# A mano (workflow_dispatch) solo compila y sube el .zip y el instalador de Windows como artefactos: sirve de
+# ensayo, no publica nada.
 #
 # La app se compila sin firma (--no-sign), igual que con scripts/install-mac.sh, y después se firma aquí con
 # el certificado autofirmado de acta: siempre el mismo, para que macOS conserve los permisos al actualizar.
@@ -22,7 +23,48 @@ env:
   ACTA_SIGN_SHA1: 9bdc6052a2c586867fb49493373f11ab1e62b4e2
 
 jobs:
+  # El instalador de Windows no va firmado. Este trabajo no recibe ningún secreto.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: ./.github/actions/rust-cache
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - name: Instalador NSIS (sin firma)
+        shell: bash
+        run: |
+          scripts/package-windows.sh
+          VERSION="$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)"
+          NAME="acta-$VERSION-windows-x64-setup.exe"
+          mkdir publicar
+          cp "target/release/bundle/nsis/acta_${VERSION}_x64-setup.exe" "publicar/$NAME"
+          sha256sum "publicar/$NAME" | cut -d' ' -f1 > "publicar/$NAME.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: publicar/*
+          if-no-files-found: error
+
+  # Publica las dos versiones a la vez: si una falla, no sale ninguna.
   build:
+    needs: windows
     runs-on: macos-26
     timeout-minutes: 90
     steps:
@@ -228,6 +270,11 @@ jobs:
             ${{ steps.pack.outputs.name }}.sha256
             acta.rb
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: windows
+
       - name: Publicar la release
         if: github.ref_type == 'tag'
         env:
@@ -236,6 +283,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             "${{ steps.pack.outputs.name }}" \
             "${{ steps.pack.outputs.name }}.sha256" \
+            windows/* \
             acta.rb \
             --title "acta ${{ steps.version.outputs.version }}" \
             --generate-notes \

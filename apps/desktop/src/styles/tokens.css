@@ -240,3 +240,9 @@
     background: var(--hairline-strong);
   }
 }
+
+/* Ventana estrecha: un portátil de Windows con la pantalla al 150 %. En macOS no
+   se llega, porque la ventana no baja de 900. */
+@media (max-width: 899px) {
+  :root { --page-pad: 22px; --sidebar-w: 212px; }
+}

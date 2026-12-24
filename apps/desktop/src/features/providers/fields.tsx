@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SecretRef } from "../../api";
 import { Button, Select, Spinner, errorMessage } from "../../shared/ui/ui";
 import { Field } from "../settings/fields";
+import { say } from "../../shared/os";
 
 /** Clave de API: nunca se guarda en los ajustes, solo la referencia al Llavero. */
 export function ApiKeyField({ label, ref_, onSave, onDelete }: { label: string; ref_: SecretRef | null; onSave(value: string): Promise<void>; onDelete?(): Promise<void> }) {
@@ -17,7 +18,7 @@ export function ApiKeyField({ label, ref_, onSave, onDelete }: { label: string; 
     }
   };
   return (
-    <Field label="Clave de API" hint={ref_ ? "Guardada en el Llavero de macOS. No se muestra ni se copia a los ajustes." : "Se guarda en el Llavero de macOS, nunca en los ajustes."}>
+    <Field label="Clave de API" hint={ref_ ? say("Guardada en el Llavero de macOS. No se muestra ni se copia a los ajustes.") : say("Se guarda en el Llavero de macOS, nunca en los ajustes.")}>
       <div className="field-line">
         <input
           type="password"
@@ -29,7 +30,7 @@ export function ApiKeyField({ label, ref_, onSave, onDelete }: { label: string; 
         />
         <Button
           variant="primary"
-          aria-label={`Guardar en el Llavero ${label}`}
+          aria-label={say(`Guardar en el Llavero ${label}`)}
           disabled={!value}
           onClick={() =>
             void run(async () => {
@@ -38,7 +39,7 @@ export function ApiKeyField({ label, ref_, onSave, onDelete }: { label: string; 
             })
           }
         >
-          Guardar en el Llavero
+          {say("Guardar en el Llavero")}
         </Button>
         {onDelete && ref_ ? (
           <Button variant="ghost" aria-label={`Borrar clave ${label}`} onClick={() => void run(onDelete)}>

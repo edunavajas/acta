@@ -10,6 +10,8 @@ interface Props {
   onClose(): void;
   /** Borra las elegidas y devuelve lo liberado. */
   onDelete(ids: string[]): Promise<CleanupResult>;
+  /** Borra solo el audio de las elegidas: transcripción, acta y capturas se quedan. */
+  onDeleteAudio(ids: string[]): Promise<CleanupResult>;
   /** «Mantener»: no volver a sugerir estas reuniones. */
   onKeep(ids: string[]): Promise<void>;
   /** «Recordármelo más tarde». */
@@ -21,12 +23,12 @@ interface Props {
  * Hoja de revisión. El usuario decide reunión por reunión; borrar pide
  * confirmación en la misma hoja y al terminar dice cuánto disco se ha liberado.
  */
-export function CleanupSheet({ suggestions, onClose, onDelete, onKeep, onLater, onOpenMeeting }: Props) {
+export function CleanupSheet({ suggestions, onClose, onDelete, onDeleteAudio, onKeep, onLater, onOpenMeeting }: Props) {
   const [items, setItems] = useState<CleanupCandidate[]>(suggestions.candidates);
   const [selected, setSelected] = useState<Set<string>>(() => new Set(suggestions.candidates.map((c) => c.meetingId)));
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<"meeting" | "audio" | null>(null);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<CleanupResult | null>(null);
+  const [result, setResult] = useState<(CleanupResult & { onlyAudio: boolean }) | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const chosen = useMemo(() => items.filter((c) => selected.has(c.meetingId)), [items, selected]);
@@ -47,18 +49,18 @@ export function CleanupSheet({ suggestions, onClose, onDelete, onKeep, onLater, 
     await onKeep(ids);
     drop(ids);
   };
-  const remove = async () => {
+  const remove = async (onlyAudio: boolean) => {
     setBusy(true);
     setError(null);
     try {
-      const r = await onDelete(chosen.map((c) => c.meetingId));
+      const r = await (onlyAudio ? onDeleteAudio : onDelete)(chosen.map((c) => c.meetingId));
       drop(r.deleted);
-      setResult(r);
+      setResult({ ...r, onlyAudio });
     } catch (e) {
       setError(e instanceof Error ? e.message : ((e as { message?: string })?.message ?? "No se han podido borrar."));
     } finally {
       setBusy(false);
-      setConfirming(false);
+      setConfirming(null);
     }
   };
 
@@ -69,11 +71,18 @@ export function CleanupSheet({ suggestions, onClose, onDelete, onKeep, onLater, 
           <span className="cleanup-done-icon" aria-hidden>
             <Check size={26} strokeWidth={2.4} />
           </span>
-          <h2>{result.deleted.length === 1 ? "Se ha borrado 1 reunión" : `Se han borrado ${result.deleted.length} reuniones`}</h2>
+          <h2>
+            {result.onlyAudio
+              ? `Se ha borrado el audio de ${countLabel(result.deleted.length)}`
+              : result.deleted.length === 1
+                ? "Se ha borrado 1 reunión"
+                : `Se han borrado ${result.deleted.length} reuniones`}
+          </h2>
           <p className="cleanup-freed">
             <HardDrive size={15} strokeWidth={1.9} aria-hidden />
             Has liberado {formatSize(result.freedBytes)}
           </p>
+          {result.onlyAudio ? <p className="muted">La transcripción, el acta y las capturas siguen ahí.</p> : null}
           {result.skipped.length > 0 ? <p className="muted">{countLabel(result.skipped.length)} no se {result.skipped.length === 1 ? "ha" : "han"} tocado: {result.skipped.length === 1 ? "es favorita o se está usando" : "son favoritas o se están usando"}.</p> : null}
           <Button variant="primary" capsule size="lg" onClick={onClose}>
             Hecho
@@ -151,13 +160,21 @@ export function CleanupSheet({ suggestions, onClose, onDelete, onKeep, onLater, 
       {confirming ? (
         <footer className="cleanup-foot cleanup-confirm" role="alertdialog" aria-label="Confirmar el borrado">
           <p>
-            <strong>¿Borrar {countLabel(chosen.length)}?</strong> Se eliminan su audio, sus capturas y su transcripción, y se liberan {formatSize(chosenBytes)}. No se puede deshacer.
+            {confirming === "audio" ? (
+              <>
+                <strong>¿Borrar solo el audio de {countLabel(chosen.length)}?</strong> Se conservan la transcripción, el acta y las capturas. No se podrá volver a escuchar ni a transcribir. No se puede deshacer.
+              </>
+            ) : (
+              <>
+                <strong>¿Borrar {countLabel(chosen.length)}?</strong> Se eliminan su audio, sus capturas y su transcripción, y se liberan {formatSize(chosenBytes)}. No se puede deshacer.
+              </>
+            )}
           </p>
-          <Button capsule disabled={busy} onClick={() => setConfirming(false)}>
+          <Button capsule disabled={busy} onClick={() => setConfirming(null)}>
             Cancelar
           </Button>
-          <Button capsule variant="danger" disabled={busy} onClick={() => void remove()}>
-            {busy ? "Borrando…" : `Borrar ${countLabel(chosen.length)}`}
+          <Button capsule variant="danger" disabled={busy} onClick={() => void remove(confirming === "audio")}>
+            {busy ? "Borrando…" : confirming === "audio" ? "Borrar solo el audio" : `Borrar ${countLabel(chosen.length)}`}
           </Button>
         </footer>
       ) : (
@@ -182,7 +199,10 @@ export function CleanupSheet({ suggestions, onClose, onDelete, onKeep, onLater, 
               <Button capsule disabled={chosen.length === 0} title="No volver a sugerir las seleccionadas" onClick={() => void keep(chosen.map((c) => c.meetingId))}>
                 Mantener seleccionadas
               </Button>
-              <Button capsule variant="danger" disabled={chosen.length === 0} onClick={() => setConfirming(true)}>
+              <Button capsule disabled={chosen.length === 0} title="Conserva la transcripción, el acta y las capturas" onClick={() => setConfirming("audio")}>
+                Borrar solo el audio
+              </Button>
+              <Button capsule variant="danger" disabled={chosen.length === 0} onClick={() => setConfirming("meeting")}>
                 Borrar seleccionadas
               </Button>
             </>

@@ -11,7 +11,6 @@ use async_trait::async_trait;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
-use tokio::process::Command;
 
 #[derive(Debug, Clone)]
 pub struct ClaudeCliProvider {
@@ -116,7 +115,7 @@ impl LlmProvider for ClaudeCliProvider {
     async fn complete(&self, request: LlmRequest) -> PortResult<LlmResponse> {
         ensure_binary(&self.binary, "claude").await?;
         let dir = temp_dir()?;
-        let mut cmd = Command::new(&self.binary);
+        let mut cmd = cli_command(&self.binary);
         cmd.args(self.build_args(&request)).envs(&self.env).current_dir(dir.path());
         let prompt = flatten_messages(&request.messages);
         let out = run_supervised(cmd, Some(prompt.into_bytes()), self.timeout).await?;

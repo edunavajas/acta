@@ -6,6 +6,7 @@
 use crate::process::run_supervised;
 use acta_core::PortResult;
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::process::Command;
@@ -36,14 +37,10 @@ pub async fn detect_cli(shell: &Path, name: &str) -> PortResult<Option<DetectedC
 /// lo que ejecuta el usuario en su terminal, así que manda aunque el binario
 /// también esté en el PATH. Si falla, un shell de login (`-lc`).
 /// `$HOME`, `${HOME}` y `~` se expanden con `home`.
-/// En Windows no hay shell de login: se pregunta a `where.exe`.
+/// En Windows no hay shell de login: se busca en el PATH.
 pub async fn detect_cli_any(shell: &Path, name: &str, home: &Path) -> PortResult<Option<DetectedCli>> {
     if cfg!(windows) {
-        let mut cmd = Command::new("where.exe");
-        cmd.arg(name);
-        let out = run_supervised(cmd, None, LOGIN_SHELL_TIMEOUT).await?;
-        // Sale con 1 si no está instalado.
-        return Ok(parse_where(&String::from_utf8_lossy(&out.stdout)));
+        return Ok(find_in_windows(name, std::env::var_os("PATH").as_deref(), home));
     }
     // Primero `command -v` (alias con env). Solo si responde algo que no es una
     // ruta (p. ej. función de shell `opencode()`), se prueba `whence -p` en el
@@ -82,17 +79,23 @@ pub async fn detect_cli_any(shell: &Path, name: &str, home: &Path) -> PortResult
     Ok(None)
 }
 
-/// Salida de `where.exe`: una ruta por línea, en el orden del PATH. npm deja al
+/// Carpetas donde se instalan los CLI aunque el PATH no las nombre: el
+/// instalador de Claude Code solo avisa, y una app abierta antes de instalar
+/// uno sigue con el PATH de entonces.
+const WINDOWS_DIRS: [&str; 5] = [".local/bin", "AppData/Roaming/npm", "AppData/Local/pnpm", ".bun/bin", "scoop/shims"];
+
+/// Busca `name.exe` o `name.cmd`. No se usa `where.exe` porque escribe en la
+/// página de códigos de la consola y estropea las rutas con tildes. npm deja al
 /// lado un script de sh sin extensión que Windows no puede ejecutar.
-fn parse_where(output: &str) -> Option<DetectedCli> {
-    output
-        .lines()
-        .map(str::trim)
-        .find(|l| {
-            let l = l.to_ascii_lowercase();
-            l.ends_with(".exe") || l.ends_with(".cmd")
-        })
-        .map(|l| DetectedCli { path: PathBuf::from(l), env: BTreeMap::new() })
+fn find_in_windows(name: &str, path: Option<&OsStr>, home: &Path) -> Option<DetectedCli> {
+    let listed = path.map(|p| std::env::split_paths(p).collect::<Vec<_>>()).unwrap_or_default();
+    listed
+        .into_iter()
+        .filter(|dir| dir.is_absolute())
+        .chain(WINDOWS_DIRS.iter().map(|dir| home.join(dir)))
+        .flat_map(|dir| [dir.join(format!("{name}.exe")), dir.join(format!("{name}.cmd"))])
+        .find(|file| file.is_file())
+        .map(|path| DetectedCli { path, env: BTreeMap::new() })
 }
 
 /// Expande `$HOME`, `${HOME}` y un `~` inicial en la ruta y en las variables.
@@ -201,19 +204,30 @@ mod tests {
     use crate::testutil::fake_script;
 
     #[test]
-    fn where_skips_the_npm_sh_script() {
-        let out = "C:\\Users\\e\\AppData\\Roaming\\npm\\claude\r\nC:\\Users\\e\\AppData\\Roaming\\npm\\claude.cmd\r\n";
-        let d = parse_where(out).expect("cli");
-        assert_eq!(d.path, PathBuf::from("C:\\Users\\e\\AppData\\Roaming\\npm\\claude.cmd"));
-        assert_eq!(parse_where("C:\\bin\\codex.EXE\r\n").expect("cli").path, PathBuf::from("C:\\bin\\codex.EXE"));
-        assert!(parse_where("INFO: Could not find files for the given pattern(s).\r\n").is_none());
-        assert!(parse_where("").is_none());
+    fn windows_search_skips_the_npm_sh_script_and_keeps_accents() {
+        let home = tempfile::tempdir().unwrap();
+        let npm = home.path().join("José Pérez/npm");
+        std::fs::create_dir_all(&npm).unwrap();
+        for file in ["claude", "claude.cmd"] {
+            std::fs::write(npm.join(file), "").unwrap();
+        }
+        let path = std::env::join_paths([Path::new("relativa"), npm.as_path()]).unwrap();
+        let found = |name| find_in_windows(name, Some(&path), home.path()).map(|d| d.path);
+        assert_eq!(found("claude"), Some(npm.join("claude.cmd")));
+        assert_eq!(found("codex"), None);
+
+        // Fuera del PATH, donde lo deja su instalador.
+        let local = home.path().join(".local/bin");
+        std::fs::create_dir_all(&local).unwrap();
+        std::fs::write(local.join("codex.exe"), "").unwrap();
+        assert_eq!(found("codex"), Some(local.join("codex.exe")));
+        assert_eq!(find_in_windows("codex", None, home.path()).map(|d| d.path), Some(local.join("codex.exe")));
     }
 
-    /// `where` existe siempre en Windows: se encuentra a sí mismo.
+    /// `where.exe` existe siempre en Windows y está en el PATH.
     #[cfg(windows)]
     #[tokio::test]
-    async fn windows_uses_where_instead_of_a_login_shell() {
+    async fn windows_looks_in_the_path_instead_of_a_login_shell() {
         let shell = Path::new("/bin/zsh");
         let d = detect_cli_any(shell, "where", Path::new("C:/")).await.expect("ok").expect("found");
         assert!(d.path.to_string_lossy().to_ascii_lowercase().ends_with("where.exe"));

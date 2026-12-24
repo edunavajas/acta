@@ -2,7 +2,10 @@
 
 use acta_core::llm::{LlmMessage, LlmRequest, Role};
 use acta_core::{EventStream, PortError, PortResult};
-use std::path::Path;
+use regex::Regex;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use tokio::process::Command;
 
 /// Aplana el historial a un único prompt de texto (CLI, que reciben stdin).
 /// Un único mensaje de usuario va tal cual.
@@ -88,6 +91,36 @@ pub async fn ensure_binary(path: &Path, name: &str) -> PortResult<()> {
     }
 }
 
+static NPM_SHIM: LazyLock<Option<Regex>> =
+    LazyLock::new(|| Regex::new(r#"(?im)"%(?:~dp0|dp0%)\\([^"%]+\.(?:exe|[cm]?js))"\s+%\*"#).ok());
+
+/// Programa que lanza un `.cmd` de los que crea npm, relativo a su carpeta.
+fn npm_shim_target(script: &str) -> Option<PathBuf> {
+    // El último: antes puede nombrar al `node.exe` que lo ejecuta.
+    let target = NPM_SHIM.as_ref()?.captures_iter(script).last()?;
+    Some(target[1].split('\\').filter(|part| !part.is_empty()).collect())
+}
+
+/// Orden para lanzar un CLI. En Windows npm los instala como `.cmd` y `cmd.exe`
+/// no admite saltos de línea en los argumentos, que el prompt del sistema lleva:
+/// se lanza directamente lo que lanzaría el `.cmd`.
+pub fn cli_command(binary: &Path) -> Command {
+    let is_cmd = binary.extension().is_some_and(|e| e.eq_ignore_ascii_case("cmd"));
+    let target = is_cmd
+        .then(|| std::fs::read_to_string(binary).ok())
+        .flatten()
+        .and_then(|script| Some(binary.parent()?.join(npm_shim_target(&script)?)))
+        .filter(|target| target.is_file());
+    let Some(target) = target else { return Command::new(binary) };
+    if target.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
+        return Command::new(target);
+    }
+    let beside = binary.with_file_name("node.exe");
+    let mut cmd = Command::new(if beside.is_file() { beside } else { "node".into() });
+    cmd.arg(target);
+    cmd
+}
+
 /// Últimas líneas de stderr para mensajes de error.
 pub fn tail(bytes: &[u8]) -> String {
     let s = String::from_utf8_lossy(bytes);
@@ -166,6 +199,39 @@ pub fn temp_dir() -> PortResult<tempfile::TempDir> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const CODEX_CMD: &str = "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST \"%dp0%\\node.exe\" (\r\n  SET \"_prog=%dp0%\\node.exe\"\r\n) ELSE (\r\n  SET \"_prog=node\"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\"  \"%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js\" %*\r\n";
+
+    #[test]
+    fn an_npm_cmd_is_replaced_by_what_it_would_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let shim = dir.path().join("codex.cmd");
+        std::fs::write(&shim, CODEX_CMD).unwrap();
+        assert_eq!(cli_command(&shim).as_std().get_program(), shim.as_os_str(), "sin el destino, el .cmd tal cual");
+
+        let js = dir.path().join("node_modules/@openai/codex/bin/codex.js");
+        std::fs::create_dir_all(js.parent().unwrap()).unwrap();
+        std::fs::write(&js, "").unwrap();
+        let cmd = cli_command(&shim);
+        assert_eq!(cmd.as_std().get_program(), "node");
+        // Como rutas: en Windows, `/` y `\` separan igual.
+        assert_eq!(cmd.as_std().get_args().map(Path::new).collect::<Vec<_>>(), [js.as_path()]);
+        std::fs::write(dir.path().join("node.exe"), "").unwrap();
+        assert_eq!(cli_command(&shim).as_std().get_program(), dir.path().join("node.exe").as_os_str());
+    }
+
+    #[test]
+    fn a_cmd_around_an_exe_runs_the_exe_and_the_rest_is_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("node_modules/@anthropic-ai/claude-code/bin/claude.exe");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, "").unwrap();
+        let shim = dir.path().join("claude.CMD");
+        std::fs::write(&shim, "@\"%~dp0\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe\"   %*\r\n").unwrap();
+        assert_eq!(Path::new(cli_command(&shim).as_std().get_program()), exe);
+        assert_eq!(cli_command(Path::new("/usr/bin/claude")).as_std().get_program(), "/usr/bin/claude");
+        assert_eq!(npm_shim_target("powershell -File \"%~dp0cursor-agent.ps1\" %*"), None);
+    }
 
     fn m(role: Role, c: &str) -> LlmMessage {
         LlmMessage { role, content: c.into() }

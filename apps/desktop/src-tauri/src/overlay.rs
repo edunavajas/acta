@@ -39,7 +39,8 @@ pub fn anchored_origin(origin: (f64, f64), from: (f64, f64), to: (f64, f64), scr
     (x, if low { top + from.1 - to.1 } else { top })
 }
 
-fn clamp_into(origin: (f64, f64), size: (f64, f64), r: Rect) -> (f64, f64) {
+/// La posición más cercana en la que la ventana cabe entera.
+pub fn clamp_into(origin: (f64, f64), size: (f64, f64), r: Rect) -> (f64, f64) {
     (origin.0.clamp(r.x, (r.x + r.w - size.0).max(r.x)), origin.1.clamp(r.y, (r.y + r.h - size.1).max(r.y)))
 }
 
@@ -198,6 +199,16 @@ mod tests {
         assert_eq!(y + EXPANDED_SIZE.1, low.1 + PILL_SIZE.1, "mantiene el borde de abajo");
         let high = (580.0, 36.0);
         assert_eq!(anchored_origin(high, PILL_SIZE, EXPANDED_SIZE, MAIN).1, 36.0, "mantiene el borde de arriba");
+    }
+
+    /// Un portátil al 150 % tiene 853 puntos de ancho.
+    #[test]
+    fn an_expanded_pill_next_to_an_edge_stays_on_the_screen() {
+        let screen = Rect { x: 0.0, y: 0.0, w: 853.0, h: 533.0 };
+        let pill = (screen.w - PILL_SIZE.0, 176.0);
+        let open = anchored_origin(pill, PILL_SIZE, EXPANDED_SIZE, screen);
+        assert!(open.0 + EXPANDED_SIZE.0 > screen.w);
+        assert_eq!(clamp_into(open, EXPANDED_SIZE, screen), (screen.w - EXPANDED_SIZE.0, 176.0));
     }
 
     #[test]

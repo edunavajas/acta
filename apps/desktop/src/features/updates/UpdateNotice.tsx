@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { UpdateAvailable } from "../../api";
 import { Button } from "../../shared/ui/ui";
 import { BREW_UPGRADE, isActaReleaseUrl } from "./releaseUrl";
+import { OS } from "../../shared/os";
 
 function CopyCmd({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -44,6 +45,16 @@ export function PermissionsAfterUpdate() {
 }
 
 export function UpdateHowTo({ homebrew }: { homebrew: boolean }) {
+  if (OS !== "macos") {
+    return (
+      <div className="update-howto">
+        <p className="muted">
+          {OS === "windows" ? "Descarga el instalador nuevo desde GitHub y ejecútalo: sustituye a la versión que tienes." : "Descarga el paquete nuevo (.deb o AppImage) desde GitHub y sustituye al que tienes."}
+        </p>
+        <p className="muted">Tus reuniones no se tocan.</p>
+      </div>
+    );
+  }
   if (homebrew) {
     return (
       <div className="update-howto">

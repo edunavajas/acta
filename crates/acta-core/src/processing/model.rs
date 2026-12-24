@@ -31,6 +31,11 @@ impl ProcessingStep {
         ProcessingStep::Indexing,
         ProcessingStep::PruningCaptures,
     ];
+    /// Lo que se puede rehacer cuando el audio ya se borró: solo lo que parte
+    /// de la transcripción guardada. Nombrar hablantes no entra: reescribe el
+    /// transcript desde las cachés del ASR y, sin audio, no habría vuelta atrás.
+    pub const WITHOUT_AUDIO: [ProcessingStep; 3] =
+        [ProcessingStep::Summarizing, ProcessingStep::Indexing, ProcessingStep::PruningCaptures];
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

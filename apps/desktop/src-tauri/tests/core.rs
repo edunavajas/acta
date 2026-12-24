@@ -585,6 +585,108 @@ async fn deleting_selected_meetings_frees_disk_and_never_touches_favourites() {
     assert!(r.core.meeting_get(starred).await.is_ok());
 }
 
+/// Reunión vieja, lista, con audio, una captura y una frase transcrita.
+async fn transcribed_old_meeting(r: &Rig, n: u128, bytes: usize) -> MeetingId {
+    use acta_core::recording::Track;
+    use acta_core::transcription::{NameSource, Speaker, Transcript, Utterance};
+    let id = old_meeting(r, n, bytes).await;
+    let sp = SpeakerId::from_u128(n);
+    r.core
+        .store
+        .save_transcript(Transcript {
+            meeting_id: id,
+            speakers: vec![Speaker { id: sp, meeting_id: id, label: "Yo".into(), display_name: None, is_me: true, track: Track::Mic, diarization_label: None, name_source: NameSource::Me, confirmed: false, voiceprint_id: None, name_evidence: None, name_suggestions: vec![] }],
+            utterances: vec![Utterance { idx: 0, speaker_id: sp, track: Track::Mic, start: MediaMs(0), end: MediaMs(900), text: "revisamos el presupuesto".into(), confidence: None }],
+        })
+        .await
+        .unwrap();
+    let c = capture(id, n, 500);
+    std::fs::create_dir_all(r.layout.captures_dir(id)).unwrap();
+    std::fs::write(r.layout.meeting_dir(id).join(&c.path), b"jpg").unwrap();
+    r.core.store.add_capture(c).await.unwrap();
+    id
+}
+
+#[tokio::test]
+async fn deleting_only_the_audio_keeps_transcript_captures_and_the_meeting() {
+    let r = rig().await;
+    let id = transcribed_old_meeting(&r, 70, 7_000).await;
+    assert!(r.core.meeting_get(id).await.unwrap().audio.mix.is_some());
+
+    let res = r.core.audio_delete(vec![id]).await.unwrap();
+    assert_eq!((res.deleted, res.skipped, res.freed_bytes), (vec![id], vec![], 7_000));
+    assert!(!r.layout.audio_dir(id).exists());
+
+    let d = r.core.meeting_get(id).await.unwrap();
+    assert!(d.meeting.audio_deleted_at.is_some());
+    assert_eq!(d.meeting.status, MeetingStatus::Ready);
+    assert_eq!((d.audio.mic, d.audio.system, d.audio.mix), (None, None, None));
+    assert_eq!(d.transcript.utterances[0].text, "revisamos el presupuesto");
+    assert_eq!(d.captures.len(), 1);
+    assert!(r.layout.meeting_dir(id).join(&d.captures[0].path).exists());
+    let hits = r.core.meeting_search_transcript(id, "presupuesto".into()).await.unwrap();
+    assert_eq!(hits.len(), 1);
+}
+
+#[tokio::test]
+async fn without_audio_a_meeting_cannot_be_trimmed_nor_transcribed_again() {
+    use acta_core::processing::{ProcessingStep, ReprocessRequest};
+    let r = rig().await;
+    let id = transcribed_old_meeting(&r, 71, 10).await;
+    r.core.audio_delete(vec![id]).await.unwrap();
+    assert!(matches!(r.core.meeting_trim(id, MediaMs(100)).await, Err(PortError::InvalidInput(_))));
+    let again = ReprocessRequest { meeting_id: id, steps: vec![ProcessingStep::Transcribing, ProcessingStep::Diarizing, ProcessingStep::NamingSpeakers], llm: None };
+    assert!(matches!(r.core.meeting_reprocess(again).await, Err(PortError::InvalidInput(_))));
+    // «Reintentar» sin pasos rehace solo el acta y el índice: el texto no se pierde.
+    r.core.meeting_retry(id, None, None, None).await.unwrap();
+    for _ in 0..200 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        if !matches!(r.core.store.get_meeting(id).await.unwrap().unwrap().status, MeetingStatus::Processing) { break; }
+    }
+    assert_eq!(r.core.store.get_transcript(id).await.unwrap().unwrap().utterances[0].text, "revisamos el presupuesto");
+}
+
+#[tokio::test]
+async fn the_audio_of_an_untranscribed_or_busy_meeting_is_never_deleted() {
+    let r = rig().await;
+    let id = old_meeting(&r, 72, 10).await;
+    let audio = r.layout.meeting_dir(id).join("audio/mix.wav");
+    for status in [MeetingStatus::Failed, MeetingStatus::Processing, MeetingStatus::Recording] {
+        r.core.store.patch_meeting(id, MeetingPatch { status: Some(status), ..MeetingPatch::default() }).await.unwrap();
+        assert!(matches!(r.core.audio_delete(vec![id]).await, Err(PortError::InvalidInput(_))), "{status:?}");
+        assert!(audio.exists());
+    }
+}
+
+#[tokio::test]
+async fn audio_older_than_n_days_goes_by_hand_or_automatically_but_only_if_switched_on() {
+    let r = rig().await;
+    let a = transcribed_old_meeting(&r, 73, 100).await;
+    let b = transcribed_old_meeting(&r, 74, 200).await;
+    let starred = transcribed_old_meeting(&r, 75, 400).await;
+    r.core.meeting_set_favourite(starred, true).await.unwrap();
+    let silent = old_meeting(&r, 76, 800).await; // sin transcripción
+
+    let p = r.core.audio_purge_preview(30).await.unwrap();
+    let mut ids = p.meeting_ids.clone();
+    ids.sort();
+    assert_eq!((ids, p.total_bytes), (vec![a, b], 300));
+    assert!(r.core.audio_purge_preview(100_000).await.unwrap().meeting_ids.is_empty());
+
+    assert_eq!(r.core.settings_get().await.unwrap().cleanup.audio_after_days, None, "apagado de serie");
+    assert_eq!(r.core.audio_auto_purge().await.unwrap(), None);
+    assert!(r.layout.audio_dir(a).exists());
+
+    let mut s = r.core.settings_get().await.unwrap();
+    s.cleanup.audio_after_days = Some(30);
+    r.core.settings_update(s).await.unwrap();
+    let res = r.core.audio_auto_purge().await.unwrap().expect("purga");
+    assert_eq!((res.deleted.len(), res.freed_bytes), (2, 300));
+    assert!(!r.layout.audio_dir(a).exists() && !r.layout.audio_dir(b).exists());
+    assert!(r.layout.audio_dir(starred).exists() && r.layout.audio_dir(silent).exists());
+    assert_eq!(r.core.audio_auto_purge().await.unwrap(), None, "no queda nada que borrar");
+}
+
 #[tokio::test]
 async fn searching_marks_the_meetings_it_finds_as_used() {
     use acta_core::recording::Track;

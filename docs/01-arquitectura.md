@@ -10,7 +10,7 @@ acta es un grabador de reuniones local para Mac. Está hecho en Rust con arquite
 | Esquema de la base de datos | `crates/acta-store/migrations/*.sql` |
 | Esquemas del LLM | `crates/acta-llm/schemas/*.json`, prompts en `crates/acta-llm/prompts/` |
 
-> Windows tiene soporte de audio experimental. El alcance y la prueba pendiente con hardware se detallan en §2.
+> acta funciona en macOS, Windows y Linux. Lo que cada sistema no permite se detalla en §2.
 
 ---
 
@@ -42,8 +42,10 @@ acta/
 │  ├─ acta-store/       SQLite + FTS5 + sqlite-vec, repos, búsqueda híbrida, embeddings, clustering
 │  ├─ acta-llm/         proveedores LLM, prompts, acta, chat, nombres de grupo, momentos clave
 │  ├─ acta-mac-bridge/  cliente del sidecar + adaptadores macOS de los puertos
-│  └─ acta-win-bridge/  adaptador de audio Windows sobre el mismo cliente
-├─ sidecars/acta-win/   captura WASAPI (Rust)
+│  ├─ acta-win-bridge/  adaptador de audio Windows sobre el mismo cliente
+│  └─ acta-sidecar-kit/ lo común de los sidecars en Rust: protocolo, sesión, detección, capturas y voz
+├─ sidecars/acta-win/   Windows: WASAPI, UI Automation, GDI (Rust)
+├─ sidecars/acta-linux/ Linux: PulseAudio/PipeWire, X11, portales, AT-SPI (Rust)
 ├─ sidecars/acta-mac/   paquete Swift (process tap, mic, AX, ScreenCaptureKit, FluidAudio)
 └─ apps/desktop/        Tauri v2: src/ (React+TS) y src-tauri/ (composición)
 ```
@@ -69,23 +71,43 @@ Funcionalidades de `acta-core/src/`:
 
 Adaptador de cada puerto:
 
-| Puerto | macOS (ahora) | Windows (port en curso) |
-|---|---|---|
-| `AudioSource` | `acta-mac-bridge::audio` (process tap + mic en Swift) | `acta-win-bridge::audio` + sidecar `acta-win` (micrófono y loopback WASAPI) |
-| `MeetingDetector` | `acta-mac-bridge::detection` | Sin adaptador |
-| `SpeakerNameSource` | `acta-mac-bridge::speakers` (AX Teams) | Sin adaptador |
-| `ScreenCapturer` | `acta-mac-bridge::screen` (ScreenCaptureKit) | Sin adaptador |
-| `Transcriber`, `Diarizer`, `LiveTranscriber` | `acta-mac-bridge::transcription` (FluidAudio) | Sin adaptador |
-| `PermissionsProbe` | `acta-mac-bridge::permissions` | Sin adaptador |
-| Stores, `Embedder`, `Retriever` | `acta-store` | igual |
-| `LlmProvider` y compañía | `acta-llm` | igual |
-| `ProcessingPipeline` | `acta-audio::processing::DefaultPipeline` | igual |
+| Puerto | macOS | Windows | Linux |
+|---|---|---|---|
+| `AudioSource` | `acta-mac-bridge::audio` (process tap + mic en Swift) | `acta-win-bridge::audio` + `acta-win::capture` (WASAPI: micrófono elegido, loopback por proceso) | `acta-mac-bridge::audio` + `acta-linux::capture` (PulseAudio o `pipewire-pulse`; flujo de cada app) |
+| `MeetingDetector` | `acta-mac-bridge::detection` | El mismo + `acta-win::platform` (sesiones de audio) y `uia` (títulos) | El mismo + `acta-linux::pulse` (flujos de audio) y `x11`/`atspi` (títulos) |
+| `SpeakerNameSource` | `acta-mac-bridge::speakers` (AX Teams) | El mismo + `acta-win::uia` (UI Automation) | El mismo + `acta-linux::atspi` (AT-SPI). Con límites, ver abajo |
+| `ScreenCapturer` | `acta-mac-bridge::screen` (ScreenCaptureKit) | El mismo + `acta-win::screen` (`PrintWindow`/`BitBlt`) | El mismo + `acta-linux::x11` (X11) o `portal` (Wayland). Con límites, ver abajo |
+| `Transcriber`, `Diarizer`, `LiveTranscriber` | `acta-mac-bridge::transcription` (FluidAudio) | El mismo + `acta-sidecar-kit::speech` (sherpa-onnx) | El mismo + `acta-sidecar-kit::speech` (sherpa-onnx) |
+| `PermissionsProbe` | `acta-mac-bridge::permissions` | El mismo + `acta-win::platform` (privacidad del micrófono) | El mismo + `acta-linux::platform` |
+| Stores, `Embedder`, `Retriever` | `acta-store` | igual | igual |
+| `LlmProvider` y compañía | `acta-llm` | igual | igual |
+| `ProcessingPipeline` | `acta-audio::processing::DefaultPipeline` | igual | igual |
 
-### Audio experimental en Windows
+«El mismo» significa que el adaptador de `acta-mac-bridge` solo habla el protocolo v1 y no depende de macOS: lo que cambia es el sidecar del otro lado.
 
-Al grabar manualmente, se abren el micrófono predeterminado y el loopback WASAPI compartido de la salida predeterminada. Se graba en dos pistas. Con un PID se captura su árbol de procesos. Con varios PID se graba la mezcla de la salida predeterminada, incluidos otros programas que suenen por ella, y se avisa en `acta-win.log`. El loopback admite formatos de mezcla PCM de 16 bits y flotante de 32 bits. Si falla la pista de sistema, se emite `audio.track_state` con `failed` y el micrófono puede seguir grabando.
+### Lo que Windows y Linux no permiten
 
-El sidecar reutiliza `hello`, `capture.start`, `capture.pause`, `capture.resume`, `capture.stop` y `shutdown` del protocolo v1. Quedan pendientes el cambio de objetivo en marcha, la selección de dispositivos, la detección de reuniones, la transcripción, la separación de voces, las capturas de pantalla, la gestión de permisos, los nombres automáticos y el instalador. Para desarrollo, coloca `acta-win.exe` junto a la app o indica su ruta con `ACTA_WIN_SIDECAR`. La prueba de captura real requiere un equipo Windows con micrófono y salida de audio.
+La interfaz dice lo mismo en Ajustes → Permisos (`apps/desktop/src/shared/os.ts`).
+
+| Límite | Windows | Linux | Motivo |
+|---|---|---|---|
+| Varias apps a la vez en la pista del sistema | Se graba toda la salida | Se graba solo lo de esas apps | El loopback por proceso de WASAPI sigue un único árbol de procesos |
+| Google Meet en el navegador | Por el título de la ventana | Igual; en Wayland solo con la accesibilidad activada | No hay forma común de leer la dirección de la pestaña |
+| Ver los títulos de otras ventanas en Wayland | — | Solo por accesibilidad o si la app usa XWayland | Wayland no deja que una app mire las ventanas de otra |
+| Capturar sin preguntar en Wayland | — | El escritorio pregunta una vez y se recuerda | Lo exige el portal `ScreenCast` |
+| Nombres de Teams | Sí | Solo si la accesibilidad está activada antes de abrir Teams | Chromium no publica su árbol si nadie lo pide al arrancar |
+| Ocultar la pastilla en las capturas | Sí | No en pantalla completa | Ni X11 ni Wayland permiten excluir una ventana |
+| Seguir en marcha con la ventana cerrada | Sí | Solo si el escritorio tiene bandeja; si no, cerrar la ventana cierra acta (grabando, la minimiza) | GNOME no enseña iconos de bandeja sin una extensión |
+| Calendario para titular | No | No | No hay un calendario común a las apps de escritorio |
+| Modelo de IA integrado | Sí (llama.cpp con Vulkan o, si no hay, con el procesador) | No | El motor que se descarga (llama.cpp) está fijado para macOS y Windows; en Linux se usa Ollama o LM Studio |
+
+### Los sidecars en Rust
+
+`acta-win` y `acta-linux` implementan `Platform` (`acta-sidecar-kit::platform`) y comparten el resto: protocolo v1, montaje de tramas, detección con espera, puerta de capturas, lectura del árbol de Teams y voz local. En desarrollo la app los busca en `target/`; `ACTA_WIN_SIDECAR` y `ACTA_LINUX_SIDECAR` indican otra ruta.
+
+Los modelos de voz se descargan una vez, con su suma SHA-256 comprobada, a `<datos>/models/sherpa`: Parakeet TDT 0.6b v3 (CC-BY-4.0), segmentación pyannote 3.0 (MIT), WeSpeaker ResNet34-LM (CC-BY-4.0) y Silero VAD (MIT).
+
+La prueba de principio a fin (`scripts/e2e/`) instala el paquete en Windows y Linux, graba una reunión simulada y compara el texto obtenido con el esperado.
 
 ### Dos relojes (no se mezclan)
 
@@ -415,7 +437,7 @@ Esquema completo en `crates/acta-store/migrations/0001_init.sql`. Ya se aplica y
 | `vec_chunks`, `vec_meetings` | vec0 `float[384] distance_metric=cosine` | cambiar de modelo obliga a una migración nueva |
 | `embedding_meta`, `settings`, `chat_threads`, `chat_messages`, `llm_runs` | | `settings['app']` guarda el JSON de `Settings` |
 
-Migraciones `0003` y `0004`: `meetings.favourite`, `groups.favourite`, `meetings.last_opened_at`, `meetings.last_used_at` y `meetings.cleanup_keep` (§16).
+Migraciones `0003` y `0004`: `meetings.favourite`, `groups.favourite`, `meetings.last_opened_at`, `meetings.last_used_at` y `meetings.cleanup_keep` (§16). `0009`: `meetings.audio_deleted_at` (§16).
 
 Búsqueda híbrida:
 
@@ -475,7 +497,7 @@ Tabla completa de comandos: `crates/acta-core/src/api/commands.rs` (documentaci�
 |---|---|
 | Sesión | `session_get_state`, `session_start{app?}`, `session_pause`, `session_resume`, `session_stop`, `session_dismiss`, `prompt_answer{promptId, answer}`, `capture_manual` (todos devuelven `SessionSnapshot`, salvo `capture_manual`) |
 | Reuniones | `meetings_list{query}`, `meeting_get{id}`, `meeting_update{id, title}`, `meeting_delete{id}`, `meeting_trim{id, end}`, `meeting_set_favourite{id, favourite}`, `meeting_reprocess{request}`, `speaker_rename{meetingId, speakerId, displayName, remember}`, `action_item_set_done{id, done}`, `capture_delete{id}` |
-| Limpieza | `cleanup_suggestions`, `cleanup_delete{ids}`, `cleanup_keep{ids}` (§16) |
+| Limpieza | `cleanup_suggestions`, `cleanup_delete{ids}`, `cleanup_keep{ids}`, `audio_delete{ids}`, `audio_purge_preview{olderThanDays}` (§16) |
 | Modelo local | `local_llm_status`, `local_llm_download{modelId}`, `local_llm_cancel{modelId}`, `local_llm_delete{modelId}`, `local_llm_test{modelId}` (§15) |
 | Grupos | `groups_list`, `group_create`, `group_update`, `group_delete`, `group_set_favourite{id, favourite}`, `group_add_meeting`, `group_remove_meeting`, `group_suggestions_list`, `group_suggestions_refresh`, `group_suggestion_accept`, `group_suggestion_dismiss` |
 | Búsqueda y chat | `search{query}`, `chat_threads_list`, `chat_thread_create`, `chat_thread_delete`, `chat_messages_list`, `chat_send{threadId, text, providerId?, model?}` (proveedor y modelo solo para esa respuesta; devuelve `ChatSendResult` y luego llegan `chat:delta`) |
@@ -648,3 +670,13 @@ Los motivos que se enseñan: antigüedad, nunca usada o sin usar desde hace N d�
 - La UI enseña un aviso que se puede cerrar («Recordármelo más tarde»: calla una semana, `cleanup.snoozedUntil`) y una hoja de revisión para elegir, mantener o borrar con confirmación.
 - `cleanup_delete` borra filas, índice y carpeta (audio, capturas, transcript), dice cuánto libera y **se salta siempre las favoritas** aunque se le pidan. acta nunca borra por su cuenta.
 - Ajustes › General › Limpieza: activar o desactivar y elegir la antigüedad.
+
+### Borrar solo el audio
+
+Vale para una reunión (diálogo de eliminar), para varias (hoja de reuniones antiguas) y para «las de más de N días» (Ajustes › General › Audio antiguo), a mano o automático (`cleanup.audioAfterDays`, `null` = apagado, como sale de fábrica).
+
+- Se borra la carpeta `audio/` y las ventanas WAV del directo, y se apunta `meetings.audio_deleted_at`. Se conservan el manifiesto, la transcripción, el acta, las capturas y el índice.
+- Exige reunión `ready` (o `failed` con transcripción). Si no hay texto, se rechaza: el audio sería lo único que queda.
+- Por antigüedad nunca entran las favoritas, las de un grupo favorito ni las que no tienen palabras (`library::cleanup::audio_purge_due`).
+- Sin audio, `meeting_trim` se rechaza y `meeting_reprocess` solo admite `summarizing`, `indexing` y `pruningCaptures` (`ProcessingStep::WITHOUT_AUDIO`), así que el transcript no se puede perder. La UI quita el reproductor, el recorte y la descarga del audio.
+- El automático corre al minuto de abrir la app y cada 6 h.

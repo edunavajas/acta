@@ -19,6 +19,8 @@ pub mod app;
 mod commands;
 pub mod events;
 pub mod export;
+#[cfg(any(windows, test))]
+mod fit;
 pub mod glass;
 pub mod llm;
 pub mod native;
@@ -38,7 +40,7 @@ use acta_core::PortResult;
 use acta_store::SqliteStore;
 use acta_store::secrets::KeychainSecretStore;
 use app::{AppCore, CoreDeps, Emit};
-use commands::Core;
+use commands::{at_login, Core};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
@@ -62,6 +64,12 @@ fn init_logging(layout: &DataLayout) -> Option<tracing_appender::non_blocking::W
     res.ok().map(|()| guard)
 }
 
+/// ¿Un segundo proceso cede el paso al primero? En macOS el sistema ya reactiva
+/// la app abierta. Con `ACTA_DATA_DIR` es otra acta a propósito: puede convivir.
+fn hands_over() -> bool {
+    cfg!(not(target_os = "macos")) && std::env::var_os(system::DATA_DIR_ENV).is_none_or(|dir| dir.is_empty())
+}
+
 struct TauriEmit(AppHandle);
 
 impl Emit for TauriEmit {
@@ -80,10 +88,7 @@ async fn build_core(layout: DataLayout, handle: AppHandle) -> PortResult<AppCore
     )));
     let native = native::start(&layout).await;
     if let Some(e) = &native.error {
-        #[cfg(windows)]
-        tracing::error!("sidecar acta-win no disponible: {e}");
-        #[cfg(not(windows))]
-        tracing::error!("sidecar acta-mac no disponible: {e}");
+        tracing::error!("sidecar no disponible: {e}");
     }
     AppCore::start(CoreDeps {
         layout,
@@ -171,11 +176,17 @@ pub fn run() {
     }
     let _log_guard = init_logging(&layout);
     // Una segunda acta crearía un segundo icono en la barra de menús.
+    let mut duplicate = false;
     let _instance = match instance::InstanceLock::acquire(layout.root()) {
         instance::Acquire::Owned(lock) => Some(lock),
         instance::Acquire::AlreadyRunning => {
             tracing::warn!("acta ya está abierta: se cierra esta segunda instancia");
-            return;
+            if !hands_over() {
+                return;
+            }
+            // Antes de cerrarse avisa a la primera, que enseña su ventana.
+            duplicate = true;
+            None
         }
         instance::Acquire::Unavailable => {
             tracing::warn!("no se pudo tomar el candado de instancia única: se arranca sin él");
@@ -184,13 +195,39 @@ pub fn run() {
     };
 
     let positions_file = layout.root().join("overlay-positions.json");
-    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    let builder = tauri::Builder::default();
+    // El primero de todos: el segundo proceso termina aquí, sin llegar a `setup`.
+    #[cfg(not(target_os = "macos"))]
+    let builder = if hands_over() {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Err(e) = commands::show_main(app, None) {
+                tracing::warn!("no se pudo enseñar la ventana de la acta abierta: {e}");
+            }
+        }))
+    } else {
+        builder
+    };
+    let builder = builder.plugin(tauri_plugin_opener::init());
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
 
     let app = builder
         .setup(move |app| {
             let handle = app.handle().clone();
+            if duplicate {
+                // No se pudo avisar a la primera: aun así, nunca dos a la vez.
+                handle.cleanup_before_exit();
+                std::process::exit(0);
+            }
+            #[cfg(windows)]
+            {
+                // La ventana nace oculta: así no se ve cambiar de tamaño ni aparece
+                // sola al encender el equipo.
+                fit::install(&handle);
+                if !at_login() {
+                    commands::show_main(&handle, None)?;
+                }
+            }
             let core: Core = Arc::new(tauri::async_runtime::block_on(build_core(layout.clone(), handle.clone()))?);
             app.manage(core.clone());
             #[cfg(target_os = "macos")]
@@ -198,15 +235,35 @@ pub fn run() {
                 tracing::error!("no se pudo convertir la pastilla en panel: {e}");
             }
             if let Some(w) = handle.get_webview_window("overlay") {
+                // Que la pastilla no salga en las capturas (macOS ya la excluye en el sidecar).
+                #[cfg(windows)]
+                if let Err(e) = w.set_content_protected(true) {
+                    tracing::warn!("la pastilla puede salir en las capturas: {e}");
+                }
                 overlay::place(&w, &layout.root().join("overlay-positions.json"));
             }
             glass::install(&handle);
-            if let Err(e) = tray::install(&handle) {
-                tracing::error!("no se pudo crear el icono de la barra de menús: {e}");
+            // En Linux la biblioteca de la bandeja puede no estar, y entonces la
+            // dependencia entra en pánico: acta funciona igual sin icono.
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tray::install(&handle))) {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => tracing::error!("no se pudo crear el icono de la barra de menús: {e}"),
+                Err(_) => tracing::error!("falta la biblioteca de la bandeja (libayatana-appindicator3): acta sigue sin icono"),
             }
             forward_events(handle.clone(), core.clone());
             // Aviso de versión nueva: a los 30 s y luego cada 24 h (nunca mientras grabas).
             updates::spawn_loop(core.updates.clone(), core.clone(), core.clock.clone());
+            // Borrar solo el audio antiguo, si el usuario lo encendió: al minuto y cada 6 h.
+            let purge_core = core.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                loop {
+                    if let Err(e) = purge_core.audio_auto_purge().await {
+                        tracing::warn!("borrado automático del audio: {e}");
+                    }
+                    tokio::time::sleep(std::time::Duration::from_secs(6 * 3600)).await;
+                }
+            });
             // El modelo local se descarga de memoria cuando lleva un rato sin uso.
             let idle_core = core.clone();
             tauri::async_runtime::spawn(async move {
@@ -244,7 +301,11 @@ pub fn run() {
                     set_overlay(&h, overlay::overlay_visible(&s.state));
                     tray::update(&h, &s);
                 }
-                core.after_processing().await;
+                // Usa la IA (con el modelo integrado, unos 2 GB): recién encendido el
+                // equipo no toca. Se repite después de cada reunión.
+                if !at_login() {
+                    core.after_processing().await;
+                }
             });
             Ok(())
         })
@@ -258,6 +319,20 @@ pub fn run() {
             if window.label() == "main"
                 && let WindowEvent::CloseRequested { api, .. } = event
             {
+                // Escritorio sin bandeja (GNOME de serie): oculta no habría forma de
+                // volver a ella. Grabando se minimiza; si no, acta se cierra.
+                #[cfg(target_os = "linux")]
+                if !tray::has_host() {
+                    let state = window.try_state::<Core>().map(|c| c.inner().clone());
+                    let busy = state.is_some_and(|c| tauri::async_runtime::block_on(c.session_get_state()).is_ok_and(|s| tray::keeps_open(&s.state)));
+                    if busy {
+                        api.prevent_close();
+                        let _ = window.minimize();
+                    } else {
+                        window.app_handle().exit(0);
+                    }
+                    return;
+                }
                 api.prevent_close();
                 let _ = window.hide();
             }
@@ -282,6 +357,8 @@ pub fn run() {
             commands::cleanup_suggestions,
             commands::cleanup_delete,
             commands::cleanup_keep,
+            commands::audio_delete,
+            commands::audio_purge_preview,
             commands::meeting_reprocess,
             commands::meeting_retry,
             commands::meeting_search_transcript,

@@ -16,7 +16,7 @@ use acta_core::screen::Capture;
 use acta_core::settings::Settings;
 use acta_core::time::MediaMs;
 use acta_core::transcription::VoiceprintSummary;
-use auto_launch::{AutoLaunch, AutoLaunchBuilder, MacOSLaunchMode};
+use auto_launch::{AutoLaunch, AutoLaunchBuilder, MacOSLaunchMode, WindowsEnableMode};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -55,6 +55,8 @@ cmd!(group_set_favourite(id: GroupId, favourite: bool) -> Group => |c| c.group_s
 cmd!(cleanup_suggestions() -> CleanupSuggestions => |c| c.cleanup_suggestions());
 cmd!(cleanup_delete(ids: Vec<MeetingId>) -> CleanupResult => |c| c.cleanup_delete(ids));
 cmd!(cleanup_keep(ids: Vec<MeetingId>) -> () => |c| c.cleanup_keep(ids));
+cmd!(audio_delete(ids: Vec<MeetingId>) -> CleanupResult => |c| c.audio_delete(ids));
+cmd!(audio_purge_preview(older_than_days: u32) -> AudioPurgePreview => |c| c.audio_purge_preview(older_than_days));
 cmd!(meeting_reprocess(request: ReprocessRequest) -> () => |c| c.meeting_reprocess(request));
 cmd!(meeting_retry(meeting_id: MeetingId, steps: Option<Vec<acta_core::processing::ProcessingStep>>, provider_id: Option<ProviderId>, model: Option<String>) -> () =>
     |c| c.meeting_retry(meeting_id, steps, provider_id, model));
@@ -130,9 +132,8 @@ fn internal(e: impl std::fmt::Display) -> ApiError {
 
 #[tauri::command]
 pub async fn open_system_settings(app: AppHandle, kind: PermissionKind) -> ApiResult<()> {
-    app.opener()
-        .open_url(crate::system::settings_url(kind), None::<&str>)
-        .map_err(internal)
+    let url = crate::system::settings_url(kind).ok_or_else(|| internal("Ábrelos desde el menú de tu escritorio: Linux no tiene una dirección común."))?;
+    app.opener().open_url(url, None::<&str>).map_err(internal)
 }
 
 #[tauri::command]
@@ -148,6 +149,8 @@ pub async fn overlay_set_expanded(app: AppHandle, expanded: bool) -> ApiResult<(
         None => crate::overlay::Rect { x: 0.0, y: 0.0, w: 1e5, h: 1e5 },
     };
     let (x, y) = crate::overlay::anchored_origin((pos.x, pos.y), (size.width, size.height), (w, h), screen);
+    // Junto a un borde, los botones de la pastilla abierta quedaban fuera.
+    let (x, y) = if cfg!(target_os = "macos") { (x, y) } else { crate::overlay::clamp_into((x, y), (w, h), screen) };
     win.set_size(tauri::LogicalSize::new(w, h)).map_err(internal)?;
     win.set_position(tauri::LogicalPosition::new(x, y)).map_err(internal)
 }
@@ -172,8 +175,33 @@ pub async fn main_window_show(app: AppHandle, meeting_id: Option<MeetingId>) -> 
 
 /// Ítem de inicio de la propia app (SMAppService): macOS lo enseña como «acta» y
 /// el usuario lo puede apagar en Ajustes del Sistema, así que el estado se lee siempre de ahí.
+///
+/// En Windows es una entrada de inicio del usuario («acta», la misma que borra el
+/// desinstalador), que también se apaga desde Configuración › Aplicaciones › Inicio.
 fn login_item() -> ApiResult<AutoLaunch> {
-    AutoLaunchBuilder::new().set_macos_launch_mode(MacOSLaunchMode::SMAppService).build().map_err(internal)
+    let mut item = AutoLaunchBuilder::new();
+    if cfg!(target_os = "macos") {
+        // Solo aquí: con este modo la librería exige un sistema «13 o superior» en
+        // cualquier plataforma, y Windows 11 dice que es el 10.0.
+        item.set_macos_launch_mode(MacOSLaunchMode::SMAppService);
+    }
+    if cfg!(windows) {
+        let exe = std::env::current_exe().map_err(internal)?;
+        // Entre comillas: la carpeta del usuario suele llevar espacios.
+        item.set_app_name("acta")
+            .set_app_path(&format!("\"{}\"", exe.display()))
+            .set_windows_enable_mode(WindowsEnableMode::CurrentUser)
+            .set_args(&[AT_LOGIN]);
+    }
+    item.build().map_err(internal)
+}
+
+/// Con este argumento la abre Windows al iniciar sesión: se queda en la bandeja.
+const AT_LOGIN: &str = "--al-iniciar-sesion";
+
+/// ¿La ha abierto Windows al iniciar sesión, y no la persona?
+pub fn at_login() -> bool {
+    std::env::args().any(|a| a == AT_LOGIN)
 }
 
 #[tauri::command]

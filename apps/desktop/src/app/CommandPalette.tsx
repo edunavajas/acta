@@ -6,6 +6,7 @@ import { formatClock, formatDate } from "../shared/format";
 import { PlatformIcon } from "../shared/ui/ui";
 import { useApi } from "./ApiContext";
 import type { View } from "./Sidebar";
+import { say } from "../shared/os";
 
 interface Item {
   id: string;
@@ -176,7 +177,7 @@ export function CommandPalette({ onClose, onOpenMeeting, onView, onOpenGroup }: 
           </span>
         </div>
         <ul id="palette-list" role="listbox" aria-label="Resultados" className="palette-list" ref={listRef}>
-          {items.length === 0 ? <li className="palette-empty">{favOnly && !text ? "Todavía no tienes favoritas. Márcalas con la estrella o con ⌘D." : `Nada coincide con «${text}»${favOnly ? " en tus favoritas" : ""}.`}</li> : null}
+          {items.length === 0 ? <li className="palette-empty">{favOnly && !text ? say("Todavía no tienes favoritas. Márcalas con la estrella o con ⌘D.") : `Nada coincide con «${text}»${favOnly ? " en tus favoritas" : ""}.`}</li> : null}
           {items.map((item, i) => {
             const header = item.group !== lastGroup ? item.group : null;
             lastGroup = item.group;
@@ -195,7 +196,7 @@ export function CommandPalette({ onClose, onOpenMeeting, onView, onOpenGroup }: 
           })}
         </ul>
         <p className="palette-hint" aria-hidden>
-          <span className="kbd">↵</span> abrir <span className="kbd">⌘D</span> favorita
+          <span className="kbd">↵</span> abrir <span className="kbd">{say("⌘D")}</span> favorita
         </p>
       </div>
     </div>

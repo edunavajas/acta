@@ -11,6 +11,7 @@ import { usePermissions } from "./usePermissions";
 import { createFromPreset } from "../providers/presets";
 import { ProvidersSection, type DetectState } from "./ProvidersSection";
 import { useInstalledApps } from "./useInstalledApps";
+import { say } from "../../shared/os";
 
 type SectionKey = "general" | "recording" | "detection" | "screen" | "providers" | "models" | "permissions" | "about";
 
@@ -159,11 +160,11 @@ export function SettingsContainer({ onReplayOnboarding }: { onReplayOnboarding?:
     try {
       found = await api.llmCliDetect();
     } catch (e) {
-      return setDetecting({ ok: false, text: `No se ha podido buscar en este Mac: ${errorMessage(e)}` });
+      return setDetecting({ ok: false, text: say(`No se ha podido buscar en este Mac: ${errorMessage(e)}`) });
     }
     const names = [found.claude ? "Claude Code" : null, found.codex ? "Codex" : null, found.cursor ? "Cursor" : null, found.opencode ? "OpenCode" : null].filter((n): n is string => n !== null);
     const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}` : names.join("");
-    setDetecting(names.length > 0 ? { ok: true, text: `Detectado en este Mac: ${list}.` } : { ok: false, text: "No se ha encontrado Claude Code, Codex, Cursor ni OpenCode en este Mac. Si los tienes en una carpeta poco habitual, pon su ruta en «Avanzado»." });
+    setDetecting(names.length > 0 ? { ok: true, text: say(`Detectado en este Mac: ${list}.`) } : { ok: false, text: say("No se ha encontrado Claude Code, Codex, Cursor ni OpenCode en este Mac. Si los tienes en una carpeta poco habitual, pon su ruta en «Avanzado».") });
     setDraft((d) => {
       if (!d) return d;
       let providers = d.llm.providers.map((p) => ({ ...p, kind: { ...p.kind } })) as Settings["llm"]["providers"];
@@ -263,7 +264,7 @@ export function SettingsContainer({ onReplayOnboarding }: { onReplayOnboarding?:
               permissions={permissions}
               error={permissionsError ?? permissionsLoadError}
               onRequest={(k) => permission(api.permissionsRequest(k), "No se ha podido pedir el permiso")}
-              onOpen={(k) => permission(api.openSystemSettings(k), "No se ha podido abrir Ajustes del Sistema")}
+              onOpen={(k) => permission(api.openSystemSettings(k), say("No se ha podido abrir Ajustes del Sistema"))}
               onRefresh={refreshPermissions}
             />
           ) : null}

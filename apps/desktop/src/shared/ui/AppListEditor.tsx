@@ -4,6 +4,7 @@ import type { InstalledApp } from "../../api";
 import { appDisplayName } from "../format";
 import { Button, Disclosure, IconButton, Spinner, StatusDot } from "./ui";
 import { usePopover } from "./usePopover";
+import { OS, say } from "../os";
 
 /** Las apps de este Mac: `apps` es `null` mientras se buscan o si no se pudieron leer (`error`). */
 export interface AppsSource {
@@ -26,6 +27,9 @@ export interface PickedApp {
   bundleId: string;
   name: string;
 }
+
+/** Cómo llama este sistema a sus apps. */
+const EXAMPLE_ID = { macos: "com.empresa.app", windows: "programa.exe", linux: "com.empresa.app" }[OS];
 
 const fold = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const sameId = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
@@ -123,7 +127,7 @@ function AppPicker({ listTitle, label, source, taken, onPick }: PickerProps) {
               aria-expanded="true"
               aria-controls={listId}
               aria-activedescendant={rows[index] ? `${listId}-${index}` : undefined}
-              placeholder="Buscar entre las apps de este Mac"
+              placeholder={say("Buscar entre las apps de este Mac")}
               spellCheck={false}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -133,7 +137,7 @@ function AppPicker({ listTitle, label, source, taken, onPick }: PickerProps) {
           {source.error ? (
             <div className="picker-empty app-picker-error">
               <p role="alert" className="error">
-                No se han podido leer las apps de este Mac: {source.error}
+                {say("No se han podido leer las apps de este Mac:")} {source.error}
               </p>
               <Button small capsule icon={<RotateCw size={12} strokeWidth={2.2} aria-hidden />} onClick={source.reload}>
                 Reintentar
@@ -141,7 +145,7 @@ function AppPicker({ listTitle, label, source, taken, onPick }: PickerProps) {
             </div>
           ) : (
             <ul id={listId} role="listbox" aria-label={`${label}: ${listTitle}`} className="picker-list" ref={listRef}>
-              {loading ? <li className="picker-empty">Buscando las apps de este Mac…</li> : null}
+              {loading ? <li className="picker-empty">{say("Buscando las apps de este Mac…")}</li> : null}
               {!loading && rows.length === 0 ? (
                 <li className="picker-empty">{q ? "Ninguna app coincide. Si no aparece, añádela por su identificador en «Avanzado»." : "No se ha encontrado ninguna app. Añádela por su identificador en «Avanzado»."}</li>
               ) : null}
@@ -218,8 +222,8 @@ export function AppListEditor({ title, foot, entries, source, emptyText, addLabe
 
   const addManual = () => {
     const id = manual.trim();
-    if (!id) return setProblem("Escribe el identificador de la app, por ejemplo com.empresa.app.");
-    if (!isBundleId(id)) return setProblem("Eso no parece un identificador de app. Tiene esta forma: com.empresa.app, sin espacios.");
+    if (!id) return setProblem(`Escribe el identificador de la app, por ejemplo ${EXAMPLE_ID}.`);
+    if (!isBundleId(id)) return setProblem(`Eso no parece un identificador de app. Tiene esta forma: ${EXAMPLE_ID}, sin espacios.`);
     const dup = taken.find((t) => sameId(t, id));
     if (dup) return setProblem(`${nameOf(dup)} ya está en la lista.`);
     // Si está instalada, se guarda con las mayúsculas que usa el sistema.
@@ -284,7 +288,7 @@ export function AppListEditor({ title, foot, entries, source, emptyText, addLabe
                   className="input-mono"
                   aria-label="Identificador de la app"
                   aria-invalid={problem ? true : undefined}
-                  placeholder="com.empresa.app"
+                  placeholder={EXAMPLE_ID}
                   spellCheck={false}
                   autoCapitalize="off"
                   autoCorrect="off"
@@ -310,7 +314,16 @@ export function AppListEditor({ title, foot, entries, source, emptyText, addLabe
                 </span>
               ) : (
                 <span className="field-hint">
-                  Para una app que no sale en la lista. Su identificador (bundle id) se ve en Terminal con: <code className="selectable">osascript -e 'id of app "Nombre"'</code>
+                  Para una app que no sale en la lista.{" "}
+                  {OS === "macos" ? (
+                    <>
+                      Su identificador (bundle id) se ve en Terminal con: <code className="selectable">osascript -e 'id of app "Nombre"'</code>
+                    </>
+                  ) : OS === "windows" ? (
+                    "Su identificador es el nombre del programa: con la app abierta, míralo en el Administrador de tareas › Detalles."
+                  ) : (
+                    "Su identificador es el nombre de su archivo .desktop, sin la extensión."
+                  )}
                 </span>
               )}
             </div>

@@ -5,6 +5,7 @@ import { groupByDay } from "../../shared/format";
 import { Badge, Button, EmptyState, Segmented, Select } from "../../shared/ui/ui";
 import { MeetingRow } from "./MeetingRow";
 import { ProcessingStatus } from "./ProcessingStatus";
+import { say } from "../../shared/os";
 
 export type DatePreset = "all" | "today" | "7d" | "30d";
 
@@ -44,7 +45,7 @@ const DATES: { key: DatePreset; label: string }[] = [
 
 const HOW = [
   { icon: <Mic size={16} aria-hidden />, title: "Graba", text: "Entra en una llamada de Teams o Meet y acta te preguntará si la graba." },
-  { icon: <AudioLines size={16} aria-hidden />, title: "Se transcribe en tu Mac", text: "Tu voz y la de los demás van en pistas separadas. Nada sale de aquí." },
+  { icon: <AudioLines size={16} aria-hidden />, title: say("Se transcribe en tu Mac"), text: "Tu voz y la de los demás van en pistas separadas. Nada sale de aquí." },
   { icon: <MessageCircle size={16} aria-hidden />, title: "Pregunta", text: "Resumen, decisiones y tareas al momento. Y un chat que cita el minuto exacto." },
 ];
 

@@ -1,0 +1,11 @@
+{
+  "titulo": "Meet – abc-defg-hij",
+  "turnos": [
+    { "pista": "mic", "voz": "davefx", "texto": "Buenos días a todos. Empezamos la reunión semanal del equipo de producto y tenemos media hora." },
+    { "pista": "system", "voz": "sharvard:0", "texto": "Hola, buenos días. Ayer terminamos las pruebas de la nueva versión y no encontramos ningún error grave en la aplicación." },
+    { "pista": "system", "voz": "sharvard:1", "texto": "Perfecto. Entonces yo preparo la documentación para los clientes y la envío el viernes por la mañana." },
+    { "pista": "mic", "voz": "davefx", "texto": "Me parece muy bien. Yo hablaré con el departamento de ventas para cerrar la fecha de la presentación." },
+    { "pista": "system", "voz": "sharvard:0", "texto": "De acuerdo. Necesito dos días más para revisar el servidor antes de publicar los cambios en internet." },
+    { "pista": "system", "voz": "sharvard:1", "texto": "No hay problema, podemos esperar hasta el lunes. Mientras tanto, voy a revisar las traducciones con mi compañera." }
+  ]
+}

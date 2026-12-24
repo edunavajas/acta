@@ -326,12 +326,13 @@ impl Proc {
 
 async fn spawn_proc(shared: &Arc<Shared>) -> PortResult<Proc> {
     let cfg = &shared.config;
-    let mut child = tokio::process::Command::new(&cfg.binary)
-        .args(&cfg.args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
+    let mut command = tokio::process::Command::new(&cfg.binary);
+    command.args(&cfg.args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    // El sidecar es un programa de consola: sin esto Windows le abre una ventana
+    // negra y, si el usuario la cierra, se corta la grabación.
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let mut child = command
         .spawn()
         .map_err(|e| PortError::Unavailable(format!("cannot spawn {}: {e}", cfg.binary.display())))?;
     let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())

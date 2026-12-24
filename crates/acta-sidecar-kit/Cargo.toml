@@ -1,0 +1,38 @@
+[package]
+name = "acta-sidecar-kit"
+description = "Parte común de los sidecars de Windows y Linux: protocolo v1, detección, capturas, transcripción y voces. Sin llamadas al sistema."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+
+[features]
+default = []
+# Motor de voz (sherpa-onnx) y descarga de modelos. Lo activan acta-win y
+# acta-linux; en macOS queda apagado (allí manda FluidAudio en acta-mac).
+speech = ["dep:sherpa-onnx", "dep:ureq", "dep:sha2"]
+
+[dependencies]
+acta-mac-bridge = { workspace = true }
+acta-audio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+base64 = { workspace = true }
+hound = { workspace = true }
+regex = { workspace = true }
+image = { workspace = true }
+dirs = { workspace = true }
+sherpa-onnx = { workspace = true, optional = true }
+ureq = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+arboard = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

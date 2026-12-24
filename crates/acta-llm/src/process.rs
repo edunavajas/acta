@@ -20,6 +20,32 @@ pub struct ProcessOutput {
     pub stdin_error: Option<String>,
 }
 
+/// En Windows, un programa de consola lanzado por una app con ventanas abre la
+/// suya: una ventana negra encima de lo que esté haciendo el usuario.
+pub fn hide_console(cmd: &mut Command) {
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    #[cfg(not(windows))]
+    let _ = cmd;
+}
+
+/// Sin ventana y, en Windows, cediendo el paso: escribir el acta usa todos los
+/// núcleos y no debe estorbar a la reunión siguiente ni a lo que haga el usuario.
+pub fn run_in_background(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        /// winbase.h: prioridad por debajo de lo normal.
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
+    }
+    #[cfg(not(windows))]
+    let _ = cmd;
+}
+
+/// winbase.h: el hijo tiene consola, pero sin ventana.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 /// Ejecuta `cmd`, le pasa `stdin` (si hay), recoge stdout/stderr y espera.
 /// En timeout: `start_kill` + `wait` y devuelve `PortError::Timeout`.
 pub async fn run_supervised(
@@ -27,6 +53,7 @@ pub async fn run_supervised(
     stdin: Option<Vec<u8>>,
     timeout: Duration,
 ) -> PortResult<ProcessOutput> {
+    hide_console(&mut cmd);
     cmd.kill_on_drop(true)
         .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())

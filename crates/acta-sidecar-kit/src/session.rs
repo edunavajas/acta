@@ -38,6 +38,9 @@ impl Outcome {
 /// Control de las pistas lanzadas: pausar y parar (uniéndose a los hilos).
 pub trait TrackControls: Send {
     fn set_paused(&self, paused: bool);
+    /// Cambia de dónde sale el audio del sistema sin parar la grabación.
+    /// Devuelve los PID que se graban (vacío = toda la salida).
+    fn retarget(&self, pids: &[i32], bundle_ids: &[String]) -> Result<Vec<i32>, LaunchError>;
     /// Para todas las pistas y se queda esperando a que terminen.
     fn stop_and_join(self: Box<Self>);
 }
@@ -66,10 +69,20 @@ pub trait TrackLauncher: Send {
     ) -> Result<SpawnedTracks, LaunchError>;
 }
 
+/// Lo que no es captura de audio: detección, pantalla, voz... (`services.rs`).
+pub trait Services: Send {
+    fn capabilities(&self) -> Vec<String>;
+    /// Atiende el comando y responde por `out`, ahora o desde otro hilo.
+    fn handle(&mut self, id: u64, command: crate::wire::Command, out: &SyncSender<Outgoing>);
+    /// Cierre: para los hilos y cancela los trabajos.
+    fn stop(&mut self);
+}
+
 /// Sesión: comandos ↔ captura.
 pub struct Session<L: TrackLauncher> {
     out: SyncSender<Outgoing>,
     launcher: L,
+    services: Option<Box<dyn Services>>,
     active: Option<ActiveCapture>,
     shutting_down: bool,
 }
@@ -87,7 +100,8 @@ fn request_id(parsed: &ParsedRequest) -> Option<u64> {
         | ParsedRequest::CapturePause { id }
         | ParsedRequest::CaptureResume { id }
         | ParsedRequest::CaptureStop { id }
-        | ParsedRequest::NotImplementedYet { id, .. }
+        | ParsedRequest::CaptureRetarget { id, .. }
+        | ParsedRequest::Service { id, .. }
         | ParsedRequest::Unknown { id, .. }
         | ParsedRequest::BadLine { id: Some(id) } => Some(*id),
         ParsedRequest::BadLine { id: None } => None,
@@ -96,7 +110,12 @@ fn request_id(parsed: &ParsedRequest) -> Option<u64> {
 
 impl<L: TrackLauncher> Session<L> {
     pub fn new(out: SyncSender<Outgoing>, launcher: L) -> Self {
-        Self { out, launcher, active: None, shutting_down: false }
+        Self { out, launcher, services: None, active: None, shutting_down: false }
+    }
+
+    pub fn with_services(mut self, services: Box<dyn Services>) -> Self {
+        self.services = Some(services);
+        self
     }
 
     /// Procesa una línea de stdin (el tope de tamaño lo comprueba el lector).
@@ -110,7 +129,7 @@ impl<L: TrackLauncher> Session<L> {
                 self.fail(id, ErrorCode::Unsupported, format!("unknown command {cmd}"));
                 return Outcome::Continue;
             }
-            ParsedRequest::NotImplementedYet { id, cmd } => {
+            ParsedRequest::Service { id, cmd, .. } if self.services.is_none() => {
                 self.fail(
                     id,
                     ErrorCode::Unsupported,
@@ -122,7 +141,7 @@ impl<L: TrackLauncher> Session<L> {
                 if let Some(id) = id {
                     self.fail(id, ErrorCode::InvalidArgs, "bad request");
                 } else {
-                    eprintln!("acta-win: línea de petición no válida (sin id)");
+                    eprintln!("sidecar: línea de petición no válida (sin id)");
                 }
                 return Outcome::Continue;
             }
@@ -144,7 +163,11 @@ impl<L: TrackLauncher> Session<L> {
                         sidecar_version: env!("CARGO_PKG_VERSION").into(),
                         protocol_version: PROTOCOL_VERSION,
                         macos_version: self.launcher.os_version(),
-                        capabilities: vec!["mic".into(), "process_loopback".into(), "system_loopback".into()],
+                        capabilities: ["mic", "process_loopback", "system_loopback"]
+                            .into_iter()
+                            .map(str::to_owned)
+                            .chain(self.services.iter().flat_map(|s| s.capabilities()))
+                            .collect(),
                     })
                     .unwrap_or(serde_json::Value::Null),
                 );
@@ -155,7 +178,7 @@ impl<L: TrackLauncher> Session<L> {
                 // versión incompatible no tiene respuesta que el cliente pueda
                 // aceptar, así que se sale con error claro en stderr.
                 eprintln!(
-                    "acta-win: versión de protocolo incompatible: host {} sidecar {PROTOCOL_VERSION}",
+                    "sidecar: versión de protocolo incompatible: host {} sidecar {PROTOCOL_VERSION}",
                     protocol_version
                 );
                 Outcome::Exit(1)
@@ -163,6 +186,7 @@ impl<L: TrackLauncher> Session<L> {
             ParsedRequest::Shutdown { id } => {
                 self.shutting_down = true;
                 self.do_stop();
+                self.stop_services();
                 self.ok_empty(id);
                 Outcome::Exit(0)
             }
@@ -187,6 +211,23 @@ impl<L: TrackLauncher> Session<L> {
                 self.ok_empty(id);
                 Outcome::Continue
             }
+            ParsedRequest::CaptureRetarget { id, pids, bundle_ids } => {
+                let result = match &self.active {
+                    None => Err(LaunchError { code: ErrorCode::NotFound, message: "capture not running".into() }),
+                    Some(active) => active.controls.retarget(&pids, &bundle_ids),
+                };
+                match result {
+                    Ok(_) => self.ok_empty(id),
+                    Err(e) => self.fail(id, e.code, e.message),
+                }
+                Outcome::Continue
+            }
+            ParsedRequest::Service { id, command, .. } => {
+                if let Some(services) = &mut self.services {
+                    services.handle(id, *command, &self.out);
+                }
+                Outcome::Continue
+            }
             _ => unreachable!("los demás los cubre el match de arriba"),
         }
     }
@@ -197,6 +238,12 @@ impl<L: TrackLauncher> Session<L> {
     fn do_stop(&mut self) {
         if let Some(active) = self.active.take() {
             active.controls.stop_and_join();
+        }
+    }
+
+    fn stop_services(&mut self) {
+        if let Some(services) = &mut self.services {
+            services.stop();
         }
     }
 
@@ -234,6 +281,8 @@ impl<L: TrackLauncher> Session<L> {
         if let Some(active) = self.active.take() {
             active.controls.stop_and_join();
         }
+        self.stop_services();
+        self.services = None;
     }
 
     fn send(&self, outgoing: Outgoing) {
@@ -253,7 +302,7 @@ impl<L: TrackLauncher> Session<L> {
     }
 
     /// Valida `capture.start` igual que el sidecar de macOS (orden y
-    /// mensajes), más lo que Windows no sabe hacer todavía.
+    /// mensajes).
     fn validate_start(args: &CaptureStartArgs) -> Result<(), LaunchError> {
         // Espejo de mac: busy lo comprueba el llamante; aquí sample_rate,
         // frame_ms y «no track enabled», en ese orden.
@@ -270,19 +319,6 @@ impl<L: TrackLauncher> Session<L> {
             return Err(LaunchError {
                 code: ErrorCode::InvalidArgs,
                 message: "no track enabled".into(),
-            });
-        }
-        // En Windows se usa la salida por defecto si no se indica un PID.
-        if args.system.enabled && !args.system.bundle_ids.is_empty() {
-            return Err(LaunchError {
-                code: ErrorCode::Unsupported,
-                message: "bundle_ids targeting is not supported on Windows; use pids".into(),
-            });
-        }
-        if args.mic.enabled && args.mic.device_uid.is_some() {
-            return Err(LaunchError {
-                code: ErrorCode::Unsupported,
-                message: "mic device_uid selection is not supported on Windows yet".into(),
             });
         }
         if args.system.enabled && args.system.pids.iter().any(|&pid| pid <= 0) {
@@ -308,6 +344,7 @@ mod tests {
     struct FakeState {
         paused: bool,
         joined: bool,
+        retargeted: Vec<(Vec<i32>, Vec<String>)>,
     }
 
     struct FakeControls {
@@ -318,6 +355,11 @@ mod tests {
     impl TrackControls for FakeControls {
         fn set_paused(&self, paused: bool) {
             self.state.lock().unwrap().paused = paused;
+        }
+
+        fn retarget(&self, pids: &[i32], bundle_ids: &[String]) -> Result<Vec<i32>, LaunchError> {
+            self.state.lock().unwrap().retargeted.push((pids.to_vec(), bundle_ids.to_vec()));
+            Ok(pids.to_vec())
         }
 
         fn stop_and_join(self: Box<Self>) {
@@ -399,7 +441,7 @@ mod tests {
                 .into_iter()
                 .filter_map(|outgoing| match outgoing {
                     Outgoing::Response(line) => Some(serde_json::to_value(line).unwrap()),
-                    Outgoing::Event(_) => None,
+                    Outgoing::Event(_) | Outgoing::Wire(_) => None,
                 })
                 .collect()
         }
@@ -455,13 +497,34 @@ mod tests {
     }
 
     #[test]
-    fn commands_not_implemented_yet_answer_unsupported() {
+    fn without_services_the_other_commands_answer_unsupported() {
         let mut harness = Harness::new();
         harness.handle(r#"{"id":5,"cmd":"devices.list"}"#);
-        harness.handle(r#"{"id":6,"cmd":"capture.retarget","args":{"pids":[1],"bundle_ids":[]}}"#);
         let responses = harness.responses();
         assert_eq!(responses[0]["error"]["code"], "unsupported");
-        assert_eq!(responses[1]["error"]["code"], "unsupported");
+    }
+
+    #[test]
+    fn retarget_changes_the_running_capture_and_needs_one() {
+        let mut harness = Harness::new();
+        let retarget = r#"{"id":6,"cmd":"capture.retarget","args":{"pids":[42],"bundle_ids":["ms-teams.exe"]}}"#;
+        harness.handle(retarget);
+        assert_eq!(harness.responses()[0]["error"]["code"], "not_found");
+        harness.handle(&format!(r#"{{"id":1,"cmd":"capture.start","args":{}}}"#, serde_json::to_string(&start_args(&[10])).unwrap()));
+        harness.drain();
+        harness.handle(retarget);
+        assert_eq!(harness.responses()[0]["ok"], true);
+        assert_eq!(harness.state.lock().unwrap().retargeted, vec![(vec![42], vec!["ms-teams.exe".to_owned()])]);
+        assert!(!harness.state.lock().unwrap().joined, "la grabación sigue");
+    }
+
+    #[test]
+    fn capture_start_accepts_a_chosen_microphone_and_apps() {
+        let mut harness = Harness::new();
+        harness.handle(r#"{"id":4,"cmd":"capture.start","args":{"session_id":"s","sample_rate":16000,"frame_ms":100,"mic":{"enabled":true,"device_uid":"mic-2"},"system":{"enabled":true,"pids":[],"bundle_ids":["chrome.exe"]}}}"#);
+        let started = &harness.session.launcher.started[0];
+        assert_eq!(started.mic.device_uid.as_deref(), Some("mic-2"));
+        assert_eq!(started.system.bundle_ids, vec!["chrome.exe"]);
     }
 
     #[test]
@@ -483,8 +546,6 @@ mod tests {
             (r#"{"session_id":"s","sample_rate":16000,"frame_ms":0,"mic":{"enabled":true},"system":{"enabled":true,"pids":[1],"bundle_ids":[]}}"#, "invalid_args"),
             (r#"{"session_id":"s","sample_rate":16000,"frame_ms":1001,"mic":{"enabled":true},"system":{"enabled":true,"pids":[1],"bundle_ids":[]}}"#, "invalid_args"),
             (r#"{"session_id":"s","sample_rate":16000,"frame_ms":100,"mic":{"enabled":false},"system":{"enabled":false,"pids":[],"bundle_ids":[]}}"#, "invalid_args"),
-            (r#"{"session_id":"s","sample_rate":16000,"frame_ms":100,"mic":{"enabled":true},"system":{"enabled":true,"pids":[],"bundle_ids":["com.microsoft.teams2"]}}"#, "unsupported"),
-            (r#"{"session_id":"s","sample_rate":16000,"frame_ms":100,"mic":{"enabled":true,"device_uid":"x"},"system":{"enabled":false,"pids":[],"bundle_ids":[]}}"#, "unsupported"),
             (r#"{"session_id":"s","sample_rate":16000,"frame_ms":100,"mic":{"enabled":false},"system":{"enabled":true,"pids":[0],"bundle_ids":[]}}"#, "invalid_args"),
             (r#"{"session_id":"s","sample_rate":16000,"frame_ms":100,"mic":{"enabled":false},"system":{"enabled":true,"pids":[-3],"bundle_ids":[]}}"#, "invalid_args"),
         ];

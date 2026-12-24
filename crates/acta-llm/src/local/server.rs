@@ -167,6 +167,18 @@ impl LlamaSupervisor {
     }
 
     async fn start(&self, spec: &ServerSpec) -> PortResult<Running> {
+        match self.launch(spec, &[]).await {
+            // En los PC hay controladores de Vulkan que tumban llama.cpp al
+            // cargar el modelo: con el procesador va más lento, pero va.
+            Err(PortError::Unavailable(e)) if cfg!(windows) && spec.binary.is_file() && spec.model_path.is_file() => {
+                tracing::warn!("llama-server no arranca con la tarjeta gráfica, se prueba con el procesador: {e}");
+                self.launch(spec, &["--device", "none"]).await
+            }
+            other => other,
+        }
+    }
+
+    async fn launch(&self, spec: &ServerSpec, extra: &[&str]) -> PortResult<Running> {
         if !spec.binary.is_file() {
             return Err(PortError::Unavailable(format!("llama-server no encontrado en {}", spec.binary.display())));
         }
@@ -185,10 +197,15 @@ impl LlamaSupervisor {
             None => (Stdio::null(), Stdio::null()),
         };
         let mut cmd = Command::new(&spec.binary);
-        cmd.args(server_args(spec, port)).kill_on_drop(true).stdin(Stdio::null()).stdout(out).stderr(err);
+        cmd.args(server_args(spec, port)).args(extra).kill_on_drop(true).stdin(Stdio::null()).stdout(out).stderr(err);
+        crate::process::run_in_background(&mut cmd);
         // Las dylib van junto al binario; el cwd no importa pero que no sea el del usuario.
         if let Some(dir) = spec.binary.parent() {
             cmd.current_dir(dir);
+        }
+        #[cfg(windows)]
+        if let Some(path) = path_with_app_dir() {
+            cmd.env("PATH", path);
         }
         let spawned = {
             #[cfg(test)]
@@ -196,6 +213,10 @@ impl LlamaSupervisor {
             cmd.spawn()
         };
         let child = spawned.map_err(|e| PortError::Unavailable(format!("no se pudo lanzar llama-server: {e}")))?;
+        #[cfg(windows)]
+        if let Some(handle) = child.raw_handle() {
+            crate::job::tie(handle);
+        }
         let mut running = Running { child, base_url: format!("http://127.0.0.1:{port}"), spec: spec.clone() };
         if let (Some(p), Some(pid)) = (&spec.pid_file, running.child.id()) {
             if let Some(dir) = p.parent() {
@@ -275,6 +296,31 @@ impl LlamaSupervisor {
     }
 }
 
+/// llama.cpp necesita las bibliotecas de Visual C++ y no las trae. acta sí, junto
+/// a su ejecutable: con esa carpeta en el `PATH`, Windows las encuentra.
+#[cfg(windows)]
+fn path_with_app_dir() -> Option<std::ffi::OsString> {
+    let app = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(app).chain(std::env::split_paths(&path))).ok()
+}
+
+/// Cómo se pregunta por un proceso y cómo se mata, según el sistema.
+fn ps_and_kill(pid: u32) -> (Command, Command) {
+    let pid = pid.to_string();
+    if cfg!(windows) {
+        let (mut ps, mut kill) = (Command::new("tasklist.exe"), Command::new("taskkill.exe"));
+        ps.args(["/NH", "/FO", "CSV", "/FI", &format!("PID eq {pid}")]);
+        kill.args(["/F", "/PID", &pid]);
+        (ps, kill)
+    } else {
+        let (mut ps, mut kill) = (Command::new("/bin/ps"), Command::new("/bin/kill"));
+        ps.args(["-p", &pid, "-o", "command="]);
+        kill.arg(&pid);
+        (ps, kill)
+    }
+}
+
 /// Mata el `llama-server` que dejó huérfano un cierre brusco de acta. Solo
 /// actúa si el PID apuntado sigue vivo Y su línea de comando es un
 /// `llama-server` (los PID se reutilizan).
@@ -282,14 +328,11 @@ pub async fn kill_stale(pid_file: &Path) -> bool {
     let Ok(text) = tokio::fs::read_to_string(pid_file).await else { return false };
     let _ = tokio::fs::remove_file(pid_file).await;
     let Ok(pid) = text.trim().parse::<u32>() else { return false };
-    let mut ps = Command::new("/bin/ps");
-    ps.args(["-p", &pid.to_string(), "-o", "command="]);
+    let (ps, kill) = ps_and_kill(pid);
     let Ok(out) = run_supervised(ps, None, Duration::from_secs(5)).await else { return false };
     if !String::from_utf8_lossy(&out.stdout).contains("llama-server") {
         return false;
     }
-    let mut kill = Command::new("/bin/kill");
-    kill.arg(pid.to_string());
     let killed = run_supervised(kill, None, Duration::from_secs(5)).await.is_ok_and(|o| o.status.success());
     if killed {
         tracing::warn!(pid, "se ha parado un llama-server huérfano de una sesión anterior");

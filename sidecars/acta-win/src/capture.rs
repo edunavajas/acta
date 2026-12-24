@@ -4,12 +4,14 @@
 #![allow(unsafe_code)]
 
 use std::mem::ManuallyDrop;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::{devices, processes};
+use acta_sidecar_kit::{matching, protocol::ErrorCode};
 use anyhow::{Context, Result, bail};
 use windows::Wdk::System::SystemServices::RtlGetVersion;
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
@@ -23,13 +25,13 @@ use windows::Win32::Media::Audio::{
     IActivateAudioInterfaceAsyncOperation,
     IActivateAudioInterfaceCompletionHandler, IActivateAudioInterfaceCompletionHandler_Impl,
     IAudioCaptureClient, IAudioClient,
-    EDataFlow, IMMDeviceEnumerator, MMDeviceEnumerator, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
+    EDataFlow, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
     VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, WAVEFORMATEX, WAVEFORMATEXTENSIBLE,
-    WAVEFORMATEXTENSIBLE_0, eCapture, eConsole, eRender,
+    WAVEFORMATEXTENSIBLE_0, eCapture, eRender,
 };
 use windows::Win32::Media::KernelStreaming::{KSDATAFORMAT_SUBTYPE_PCM, WAVE_FORMAT_EXTENSIBLE};
 use windows::Win32::System::Com::{
-    BLOB, CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
+    BLOB, CLSCTX_ALL, COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize,
     CoTaskMemFree,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
@@ -43,16 +45,16 @@ const WAVE_FORMAT_PCM: u16 = 1;
 const KSDATAFORMAT_SUBTYPE_IEEE_FLOAT: windows::core::GUID =
     windows::core::GUID::from_u128(0x0000_0003_0000_0010_8000_00aa_0038_9b71);
 
-use crate::assemble::OUTPUT_SAMPLE_RATE;
-use crate::protocol::{CaptureStartArgs, Outgoing, TrackName};
-use crate::resample::Resampler;
-use crate::session::{LaunchError, SpawnedTracks, TrackControls, TrackLauncher};
-use crate::track::{SilenceClock, TrackIo, stop_tracks, track_label};
+use acta_sidecar_kit::assemble::OUTPUT_SAMPLE_RATE;
+use acta_sidecar_kit::protocol::{CaptureStartArgs, Outgoing, TrackName};
+use acta_sidecar_kit::resample::Resampler;
+use acta_sidecar_kit::session::{LaunchError, SpawnedTracks, TrackControls, TrackLauncher};
+use acta_sidecar_kit::track::{SilenceClock, TrackIo, stop_tracks, track_label};
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Source {
-    /// Micrófono por defecto (captura de dispositivo WASAPI normal).
-    Mic,
+    /// Micrófono elegido por su identificador, o el predeterminado.
+    Mic { uid: Option<String> },
     /// Todo lo que se reproduce en la salida por defecto.
     RenderLoopback,
     /// Lo que reproduce el proceso indicado y sus procesos hijos.
@@ -78,7 +80,7 @@ fn windows_version() -> String {
 }
 
 /// COM se cierra al final del mismo hilo, después de soltar sus interfaces.
-struct ComApartment;
+pub struct ComApartment;
 
 impl Drop for ComApartment {
     fn drop(&mut self) {
@@ -87,7 +89,7 @@ impl Drop for ComApartment {
     }
 }
 
-fn init_com() -> Result<Option<ComApartment>> {
+pub fn init_com() -> Result<Option<ComApartment>> {
     // SAFETY: se inicializa COM en el hilo actual.
     let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     if hr == RPC_E_CHANGED_MODE {
@@ -98,14 +100,25 @@ fn init_com() -> Result<Option<ComApartment>> {
     Ok(Some(ComApartment))
 }
 
-fn activate_default_device(data_flow: EDataFlow) -> Result<IAudioClient> {
-    // SAFETY: el hilo está inicializado en COM. El dispositivo y las interfaces
-    // devueltos son referencias COM de nuestra propiedad.
-    unsafe {
-        let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        let device = enumerator.GetDefaultAudioEndpoint(data_flow, eConsole)?;
-        Ok(device.Activate::<IAudioClient>(CLSCTX_ALL, None)?)
-    }
+/// El dispositivo pedido o el predeterminado, listo para capturar.
+fn activate_device(data_flow: EDataFlow, uid: Option<&str>) -> Result<(IAudioClient, OpenDevice)> {
+    let device = match uid {
+        // SAFETY: COM está iniciado en este hilo y el identificador se copia.
+        Some(uid) => unsafe { devices::enumerator()?.GetDevice(&windows::core::HSTRING::from(uid)) }
+            .context("el micrófono elegido no está conectado")?,
+        None => devices::default_device(data_flow)?,
+    };
+    let open = OpenDevice { uid: devices::device_id(&device)?, name: devices::device_name(&device) };
+    // SAFETY: la interfaz devuelta es una referencia COM de nuestra propiedad.
+    let client = unsafe { device.Activate::<IAudioClient>(CLSCTX_ALL, None)? };
+    Ok((client, open))
+}
+
+/// Dispositivo del que sale (o en el que suena) lo que se graba.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct OpenDevice {
+    uid: String,
+    name: String,
 }
 
 /// Memoria prestada a WASAPI. El callback conserva una referencia hasta que
@@ -269,9 +282,15 @@ fn extensible_16k_mono_s16() -> WAVEFORMATEXTENSIBLE {
     }
 }
 
+/// Lo que aguanta WASAPI sin que nadie lea, en unidades de 100 ns: 2 s. Con 0
+/// elige el mínimo (unos 20 ms) y un equipo ocupado transcribiendo pierde voz.
+/// No añade retraso: se lee en cuanto llega.
+const BUFFER: i64 = 20_000_000;
+
 /// Captura ya arrancada y su formato. WASAPI remuestrea el micrófono a
 /// 16 kHz mono s16. El loopback conserva el formato de la salida.
 struct TrackStream {
+    device: OpenDevice,
     client: IAudioClient,
     capture_client: IAudioCaptureClient,
     src_rate: u32,
@@ -284,18 +303,18 @@ struct TrackStream {
 }
 
 /// Activa, inicializa y arranca la captura del `Source`.
-fn stream_source(source: Source) -> Result<TrackStream> {
+fn stream_source(source: &Source) -> Result<TrackStream> {
     match source {
-        Source::Mic => {
-            let client = activate_default_device(eCapture).context("Activar el micrófono")?;
+        Source::Mic { uid } => {
+            let (client, device) = activate_device(eCapture, uid.as_deref()).context("Activar el micrófono")?;
             let format = extensible_16k_mono_s16();
             // SAFETY: firma COM de IAudioClient::Initialize. AUTOCONVERTPCM pide al
-            // motor que convierta al formato dado; sin RPC hnsPeriodicity debe ser 0.
+            // motor que convierta al formato dado; en modo compartido hnsPeriodicity debe ser 0.
             unsafe {
                 client.Initialize(
                     AUDCLNT_SHAREMODE_SHARED,
                     AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-                    0,
+                    BUFFER,
                     0,
                     std::ptr::addr_of!(format).cast(),
                     None,
@@ -306,6 +325,7 @@ fn stream_source(source: Source) -> Result<TrackStream> {
             }
             let capture_client: IAudioCaptureClient = unsafe { client.GetService() }?;
             Ok(TrackStream {
+                device,
                 client,
                 capture_client,
                 src_rate: OUTPUT_SAMPLE_RATE,
@@ -318,9 +338,9 @@ fn stream_source(source: Source) -> Result<TrackStream> {
         Source::ProcessLoopback { .. } | Source::RenderLoopback => {
             // El loopback por proceso no ofrece GetMixFormat. Se usa el
             // formato de la salida por defecto, igual que en la captura previa.
-            let renderer = activate_default_device(eRender).context("Activar la salida por defecto")?;
+            let (renderer, device) = activate_device(eRender, None).context("Activar la salida por defecto")?;
             let client = match source {
-                Source::ProcessLoopback { pid } => activate_process_loopback(pid)?,
+                Source::ProcessLoopback { pid } => activate_process_loopback(*pid)?,
                 _ => renderer.clone(),
             };
             // SAFETY: GetMixFormat reserva un WAVEFORMATEX, con una extensión
@@ -363,7 +383,7 @@ fn stream_source(source: Source) -> Result<TrackStream> {
             // es obligatorio con el dispositivo virtual: sin él, Initialize devuelve
             // AUDCLNT_E_INVALID_STREAM_FLAG (0x88890021, medido en esta máquina).
             let initialized = supported.then(|| unsafe {
-                client.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 0, 0, mix_ptr, None)
+                client.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, BUFFER, 0, mix_ptr, None)
             });
             // SAFETY: el formato de GetMixFormat se libera con CoTaskMemFree
             // tras Initialize, o directamente si se rechazó el formato.
@@ -377,6 +397,7 @@ fn stream_source(source: Source) -> Result<TrackStream> {
             let capture_client: IAudioCaptureClient = unsafe { client.GetService() }
                 .map_err(|error| anyhow::anyhow!("GetService del loopback: {error}"))?;
             Ok(TrackStream {
+                device,
                 client,
                 capture_client,
                 src_rate,
@@ -401,12 +422,24 @@ unsafe fn copy_packet(bytes: &mut Vec<u8>, data: *const u8, len: usize, flags: u
     }
 }
 
+/// Por qué se dejó de leer un flujo.
+enum LoopEnd {
+    Stopped,
+    /// Hay que abrir otro: cambió el objetivo o el dispositivo predeterminado.
+    Reopen(&'static str),
+}
+
 /// Drena paquetes WASAPI y emite frames a 16 kHz. En pausa se descarta el audio.
-fn track_loop(stream: TrackStream, io: &TrackIo, paused: &AtomicBool, stop: &AtomicBool) -> Result<()> {
-    // Sondeo cada 5 ms, medido en el experimento T14: el buffer compartido da
-    // varios cientos de ms de margen y este ciclo drena todo lo pendiente en
-    // cada vuelta, así que no hay overrun por sondeo. `SetEventHandle` queda
-    // como mejora pendiente: no cambia nada observable del protocolo.
+fn track_loop(
+    stream: &TrackStream,
+    io: &TrackIo,
+    controls: &Shared,
+    clock: &mut SilenceClock,
+    changed: &mut dyn FnMut(&TrackStream) -> Option<&'static str>,
+) -> Result<LoopEnd> {
+    let (paused, stop) = (&controls.paused, &controls.stop);
+    // Sondeo cada 5 ms: el ciclo drena todo lo pendiente en cada vuelta y BUFFER
+    // da margen de sobra si el sistema no nos despierta a tiempo.
     let poll = Duration::from_millis(5);
     // Parada: plazo máximo para drenar lo que queda en el buffer compartido
     // de WASAPI (mac drena hasta GetNextPacketSize()==0). Acotado porque si
@@ -416,9 +449,11 @@ fn track_loop(stream: TrackStream, io: &TrackIo, paused: &AtomicBool, stop: &Ato
     let mut packet_bytes: Vec<u8> = Vec::new();
     let mut resampler = Resampler::default();
     let mut discontinuities = 0u64;
+    // El micrófono ha perdido audio y aún no se ha compensado.
+    let mut mic_gap = false;
     let mut was_paused = paused.load(Ordering::Relaxed);
     let mut drain_deadline: Option<Instant> = None;
-    let mut clock = SilenceClock::new(Instant::now());
+    let mut end = LoopEnd::Stopped;
     loop {
         if let Some(deadline) = drain_deadline {
             if Instant::now() >= deadline {
@@ -435,6 +470,12 @@ fn track_loop(stream: TrackStream, io: &TrackIo, paused: &AtomicBool, stop: &Ato
             // trunciaba sin error.
             drain_deadline = Some(Instant::now() + drain_limit);
         }
+        if drain_deadline.is_none()
+            && let Some(reason) = changed(stream)
+        {
+            end = LoopEnd::Reopen(reason);
+            break;
+        }
         let paused_now = paused.load(Ordering::Relaxed);
         if paused_now && !was_paused {
             io.discard();
@@ -450,10 +491,13 @@ fn track_loop(stream: TrackStream, io: &TrackIo, paused: &AtomicBool, stop: &Ato
             if drain_deadline.is_some() {
                 break; // drenado completo: nada pendiente en el buffer
             }
-            // El micrófono entrega siempre; el loopback, solo si suena algo.
-            if !stream.direct && !paused_now {
+            // El loopback solo entrega si suena algo. El micrófono entrega siempre,
+            // salvo que pierda audio: sin rellenarlo, lo que dices después se
+            // adelantaría respecto a los demás.
+            if (!stream.direct || mic_gap) && !paused_now {
                 let missing = clock.missing(Instant::now());
                 if missing > 0 {
+                    mic_gap = false;
                     clock.sent(missing);
                     if !io.push(&vec![0; missing]) {
                         break;
@@ -479,10 +523,14 @@ fn track_loop(stream: TrackStream, io: &TrackIo, paused: &AtomicBool, stop: &Ato
         }
         if flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0 {
             discontinuities += 1;
-            eprintln!(
-                "acta-win: pista {}: discontinuidad WASAPI ({discontinuities} en total)",
-                track_label(io.track)
-            );
+            mic_gap = stream.direct;
+            // La primera, la segunda, la cuarta…: un equipo saturado da miles.
+            if discontinuities.is_power_of_two() {
+                eprintln!(
+                    "acta-win: pista {}: discontinuidad WASAPI ({discontinuities} en total)",
+                    track_label(io.track)
+                );
+            }
         }
         if paused_now {
             continue; // drenado y tirado: la pausa no emite audio
@@ -503,30 +551,135 @@ fn track_loop(stream: TrackStream, io: &TrackIo, paused: &AtomicBool, stop: &Ato
         }
     }
     // SAFETY: firma COM; detiene la captura al salir del bucle.
-    unsafe { stream.client.Stop()? };
-    Ok(())
+    let stopped = unsafe { stream.client.Stop() };
+    if matches!(end, LoopEnd::Stopped) {
+        stopped?;
+    }
+    Ok(end)
 }
 
-fn track_main(source: Source, io: Arc<TrackIo>, paused: Arc<AtomicBool>, stop: Arc<AtomicBool>) {
+/// Lo que comparten las pistas y quien las controla.
+#[derive(Default)]
+struct Shared {
+    paused: AtomicBool,
+    stop: AtomicBool,
+    /// Qué se graba en la pista del sistema. Cambia con `capture.retarget`.
+    system: Mutex<Option<Source>>,
+    generation: AtomicU64,
+}
+
+/// Cada cuánto se mira si cambió el dispositivo predeterminado.
+const DEVICE_CHECK: Duration = Duration::from_secs(1);
+/// Cuánto se insiste si el dispositivo desaparece a mitad de la grabación.
+const REOPEN_LIMIT: Duration = Duration::from_secs(20);
+
+fn track_main(track: TrackName, mic: Source, io: &TrackIo, shared: &Shared) {
+    crate::priority::urgent();
+    let current = || match track {
+        TrackName::Mic => mic.clone(),
+        TrackName::System => acta_sidecar_kit::lock(&shared.system).clone().unwrap_or(Source::RenderLoopback),
+    };
     let result = (|| -> Result<()> {
         let _com = init_com()?;
-        if stop.load(Ordering::Relaxed) {
-            return Ok(());
+        // Un solo reloj para toda la pista: al reabrir, el hueco se rellena con
+        // silencio y los minutos siguen cuadrando con la otra.
+        let mut clock = SilenceClock::new(Instant::now());
+        let mut opened: Option<OpenDevice> = None;
+        let mut lost: Option<Instant> = None;
+        let mut reason = "device_lost";
+        while !shared.stop.load(Ordering::Relaxed) {
+            let generation = shared.generation.load(Ordering::Acquire);
+            let mut source = current();
+            if lost.is_some() && matches!(source, Source::Mic { uid: Some(_) }) {
+                // El micrófono elegido se ha desconectado: sigue con el que haya.
+                source = Source::Mic { uid: None };
+            }
+            let stream = match stream_source(&source) {
+                Ok(stream) => stream,
+                Err(error) if opened.is_none() => return Err(error),
+                Err(error) => {
+                    if lost.get_or_insert_with(Instant::now).elapsed() > REOPEN_LIMIT {
+                        return Err(error.context("el dispositivo de audio no ha vuelto"));
+                    }
+                    thread::sleep(Duration::from_millis(500));
+                    continue;
+                }
+            };
+            if let Some(before) = &opened {
+                if shared.paused.load(Ordering::Relaxed) {
+                    clock.restart(Instant::now());
+                } else {
+                    let missing = clock.missing(Instant::now());
+                    clock.sent(missing);
+                    if missing > 0 && !io.push(&vec![0; missing]) {
+                        return Ok(());
+                    }
+                }
+                if *before != stream.device {
+                    io.device_changed(Some(stream.device.uid.clone()), Some(stream.device.name.clone()), reason);
+                }
+            }
+            opened = Some(stream.device.clone());
+            lost = None;
+            let flow = if track == TrackName::Mic { eCapture } else { eRender };
+            let follows_default = !matches!(source, Source::Mic { uid: Some(_) });
+            let mut next_check = Instant::now() + DEVICE_CHECK;
+            let mut changed = |stream: &TrackStream| {
+                if track == TrackName::System && shared.generation.load(Ordering::Acquire) != generation {
+                    return Some("retarget");
+                }
+                if !follows_default || Instant::now() < next_check {
+                    return None;
+                }
+                next_check = Instant::now() + DEVICE_CHECK;
+                let default = devices::default_device(flow).and_then(|d| devices::device_id(&d)).ok()?;
+                (default != stream.device.uid).then_some("default_changed")
+            };
+            match track_loop(&stream, io, shared, &mut clock, &mut changed) {
+                Ok(LoopEnd::Stopped) => return Ok(()),
+                Ok(LoopEnd::Reopen(why)) => reason = why,
+                Err(error) => {
+                    // AUDCLNT_E_DEVICE_INVALIDATED y parecidos: se reabre.
+                    eprintln!("acta-win: pista {}: {error:#}; se vuelve a abrir", track_label(io.track));
+                    reason = "device_lost";
+                    lost = Some(Instant::now());
+                }
+            }
         }
-        let stream = stream_source(source)?;
-        track_loop(stream, &io, &paused, &stop)
+        Ok(())
     })();
     if let Err(error) = result {
         io.fail(format!("{error:#}"));
     }
 }
 
-fn loopback_source(pids: &[i32]) -> Source {
-    if let [pid] = pids {
-        // Session solo permite PID positivos.
-        Source::ProcessLoopback { pid: *pid as u32 }
-    } else {
-        Source::RenderLoopback
+/// Qué grabar para esos procesos o apps, y los PID que cubre. Windows graba un
+/// árbol de procesos o la mezcla entera: con varias apps, la mezcla entera
+/// (lista de PID vacía, que es como se dice en el contrato).
+fn system_source(pids: &[i32], bundle_ids: &[String]) -> (Source, Vec<i32>) {
+    let mut wanted = pids.to_vec();
+    if !bundle_ids.is_empty() {
+        let running = devices::audio_processes().unwrap_or_default();
+        for app in running {
+            let mut names = app.aliases;
+            names.push(app.app.bundle_id);
+            if bundle_ids.iter().any(|b| matching::matches(b, &names)) {
+                wanted.push(app.app.pid);
+            }
+        }
+    }
+    match processes::snapshot().common_root(&wanted) {
+        Some(pid) => {
+            wanted.sort_unstable();
+            wanted.dedup();
+            (Source::ProcessLoopback { pid }, wanted)
+        }
+        None => {
+            if !wanted.is_empty() {
+                eprintln!("acta-win: varias apps a la vez: se graba toda la salida de audio");
+            }
+            (Source::RenderLoopback, vec![])
+        }
     }
 }
 
@@ -537,69 +690,73 @@ impl TrackLauncher for WinLauncher {
         windows_version()
     }
 
-    fn launch(
-        &mut self,
-        args: &CaptureStartArgs,
-        out: &SyncSender<Outgoing>,
-    ) -> Result<SpawnedTracks, LaunchError> {
-        let mut controls = Box::new(RealControls {
-            paused: Arc::new(AtomicBool::new(false)),
-            stop: Arc::new(AtomicBool::new(false)),
-            tracks: Vec::new(),
-        });
-        let system_source = loopback_source(&args.system.pids);
-        if args.system.enabled && args.system.pids.len() > 1 {
-            eprintln!("acta-win: se pidieron varios PID: se grabará la mezcla completa de la salida por defecto");
+    fn launch(&mut self, args: &CaptureStartArgs, out: &SyncSender<Outgoing>) -> Result<SpawnedTracks, LaunchError> {
+        let uid = args.mic.device_uid.clone().filter(|u| !u.is_empty());
+        let mut mic_device = None;
+        if args.mic.enabled {
+            let inputs = devices::list().map(|d| d.inputs).unwrap_or_default();
+            mic_device = match &uid {
+                Some(uid) => Some(inputs.iter().find(|d| d.uid == *uid).ok_or_else(|| LaunchError {
+                    code: ErrorCode::NotFound,
+                    message: format!("no input device with uid {uid}"),
+                })?),
+                None => inputs.iter().find(|d| d.is_default),
+            }
+            .map(|d| d.name.clone());
         }
-        for (enabled, track, source) in [
-            (args.mic.enabled, TrackName::Mic, Source::Mic),
-            (args.system.enabled, TrackName::System, system_source),
-        ] {
+        let shared = Arc::new(Shared::default());
+        let mut system_pids = vec![];
+        if args.system.enabled {
+            let (source, pids) = system_source(&args.system.pids, &args.system.bundle_ids);
+            *acta_sidecar_kit::lock(&shared.system) = Some(source);
+            system_pids = pids;
+        }
+        let mut controls = Box::new(RealControls { shared, tracks: Vec::new() });
+        for (enabled, track) in [(args.mic.enabled, TrackName::Mic), (args.system.enabled, TrackName::System)] {
             if !enabled {
                 continue;
             }
             let io = TrackIo::new(out.clone(), track, args.frame_ms);
-            let worker = thread::Builder::new()
-                .name(format!("acta-win-{}", track_label(track)))
-                .spawn({
-                    let io = io.clone();
-                    let paused = controls.paused.clone();
-                    let stop = controls.stop.clone();
-                    move || track_main(source, io, paused, stop)
-                });
+            let worker = thread::Builder::new().name(format!("acta-win-{}", track_label(track))).spawn({
+                let (io, shared, mic) = (io.clone(), controls.shared.clone(), Source::Mic { uid: uid.clone() });
+                move || track_main(track, mic, &io, &shared)
+            });
             match worker {
                 Ok(worker) => controls.tracks.push((worker, io)),
-                Err(error) => {
-                    // Una pista que no pueda arrancar tampoco impide grabar la otra.
-                    io.fail(format!("no se pudo crear el hilo de captura: {error}"));
-                }
+                // Una pista que no pueda arrancar tampoco impide grabar la otra.
+                Err(error) => io.fail(format!("no se pudo crear el hilo de captura: {error}")),
             }
         }
-        Ok(SpawnedTracks {
-            // WASAPI abre el micrófono por defecto en el hilo de captura.
-            mic_device: None,
-            system_pids: match system_source {
-                Source::ProcessLoopback { .. } if args.system.enabled => args.system.pids.clone(),
-                _ => vec![],
-            },
-            controls,
-        })
+        Ok(SpawnedTracks { mic_device, system_pids, controls })
     }
 }
 
 struct RealControls {
-    stop: Arc<AtomicBool>,
-    paused: Arc<AtomicBool>,
+    shared: Arc<Shared>,
     tracks: Vec<(thread::JoinHandle<()>, Arc<TrackIo>)>,
 }
 
 impl TrackControls for RealControls {
     fn set_paused(&self, paused: bool) {
-        self.paused.store(paused, Ordering::Relaxed);
+        self.shared.paused.store(paused, Ordering::Relaxed);
+    }
+
+    fn retarget(&self, pids: &[i32], bundle_ids: &[String]) -> Result<Vec<i32>, LaunchError> {
+        let (source, pids) = system_source(pids, bundle_ids);
+        let mut slot = acta_sidecar_kit::lock(&self.shared.system);
+        let Some(current) = slot.as_mut() else {
+            return Err(LaunchError { code: ErrorCode::NotFound, message: "system track not running".into() });
+        };
+        // Reabrir corta unos milisegundos: solo si de verdad cambia algo.
+        if *current != source {
+            *current = source;
+            self.shared.generation.fetch_add(1, Ordering::Release);
+        }
+        Ok(pids)
     }
 
     fn stop_and_join(self: Box<Self>) {
-        self.stop.store(true, Ordering::Relaxed);
+        self.shared.stop.store(true, Ordering::Relaxed);
         stop_tracks(self.tracks, Instant::now() + Duration::from_secs(7));
     }
 }
@@ -625,12 +782,29 @@ mod tests {
     }
 
     #[test]
-    fn loopback_uses_one_source_for_the_whole_mix() {
-        assert!(matches!(loopback_source(&[]), Source::RenderLoopback));
-        assert!(matches!(loopback_source(&[42]), Source::ProcessLoopback { pid: 42 }));
-        assert!(matches!(loopback_source(&[42, 43]), Source::RenderLoopback));
+    fn loopback_records_one_app_or_the_whole_mix() {
+        let me = std::process::id();
+        let mine = processes::snapshot().root(me);
+        let me = me.cast_signed();
+        assert_eq!(system_source(&[], &[]), (Source::RenderLoopback, vec![]));
+        assert_eq!(system_source(&[me], &[]), (Source::ProcessLoopback { pid: mine }, vec![me]));
+        // El PID 4 («System») es de otra app: solo cabe la mezcla entera.
+        assert_eq!(system_source(&[me, 4], &[]), (Source::RenderLoopback, vec![]));
+        assert_eq!(system_source(&[], &["no-existe.exe".into()]), (Source::RenderLoopback, vec![]));
+    }
+
+    #[test]
+    fn retarget_only_reopens_when_the_target_changes() {
+        let shared = Arc::new(Shared::default());
+        let controls = RealControls { shared: shared.clone(), tracks: vec![] };
+        assert!(controls.retarget(&[], &[]).is_err(), "sin pista del sistema no hay qué cambiar");
+        *acta_sidecar_kit::lock(&shared.system) = Some(Source::RenderLoopback);
+        controls.retarget(&[], &[]).unwrap();
+        assert_eq!(shared.generation.load(Ordering::Relaxed), 0);
+        let me = std::process::id().cast_signed();
+        assert_eq!(controls.retarget(&[me], &[]).unwrap(), [me]);
+        assert_eq!(shared.generation.load(Ordering::Relaxed), 1);
     }
 
     use super::*;
-
 }

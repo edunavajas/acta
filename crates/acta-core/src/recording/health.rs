@@ -5,7 +5,9 @@
 //! - `TrackStalled`: una pista no entrega frames durante `stall_ms` (3 s).
 //! - `TrackAllZeros`: una pista entrega SOLO ceros exactos durante
 //!   `zeros_ms` (10 s). Es la firma de TCC denegado (Core Audio devuelve
-//!   silencio digital en vez de error).
+//!   silencio digital en vez de error). Fuera de macOS la salida da ceros
+//!   siempre que nadie habla: la pista del sistema solo avisa si no ha sonado
+//!   NUNCA en `NEVER_HEARD_MS`.
 //! - `SegmentsStalled`: no se finaliza ningún segmento en
 //!   `segment_seconds + segment_grace_ms` (el fallo de Meetily: los
 //!   checkpoints dejaron de aparecer y nadie avisó).
@@ -72,10 +74,16 @@ impl Default for HealthConfig {
 use crate::recording::TrackState;
 use std::collections::HashMap;
 
+/// Fuera de macOS: cuánto puede pasar la pista del sistema sin sonar ni una
+/// vez antes de avisar.
+const NEVER_HEARD_MS: u64 = 60_000;
+
 #[derive(Debug, Clone)]
 struct TrackHealth {
     last_frame: UnixMs,
     zero_since: Option<UnixMs>,
+    /// Ha llegado sonido de verdad alguna vez.
+    heard: bool,
     last_segment: UnixMs,
     /// El adaptador está reconectando (cambio de dispositivo, sidecar...).
     restarting: bool,
@@ -112,6 +120,8 @@ pub struct HealthMonitor {
     /// Permisos que faltan ahora mismo (aviso persistente, no de un disparo:
     /// la pastilla lo quita cuando el reintento funciona).
     missing: std::collections::BTreeMap<PermissionKind, String>,
+    /// macOS: unos ceros exactos quieren decir que falta el permiso.
+    zeros_mean_denied: bool,
 }
 
 impl HealthMonitor {
@@ -124,6 +134,7 @@ impl HealthMonitor {
                     TrackHealth {
                         last_frame: started_at,
                         zero_since: None,
+                        heard: false,
                         last_segment: started_at,
                         restarting: false,
                         failed: false,
@@ -141,7 +152,15 @@ impl HealthMonitor {
             paused: false,
             sidecar_restarts: 0,
             missing: std::collections::BTreeMap::new(),
+            zeros_mean_denied: cfg!(target_os = "macos"),
         }
+    }
+
+    /// Las reglas de un sistema concreto, para probar todos desde cualquiera.
+    #[must_use]
+    pub fn with_zeros_meaning_denied(mut self, denied: bool) -> Self {
+        self.zeros_mean_denied = denied;
+        self
     }
 
     /// Un frame de `track` (`all_zero` = ceros exactos, firma de TCC denegado).
@@ -154,6 +173,7 @@ impl HealthMonitor {
                 t.zero_since.get_or_insert(at);
             } else {
                 t.zero_since = None;
+                t.heard = true;
             }
         }
     }
@@ -225,6 +245,7 @@ impl HealthMonitor {
     /// Falta `permission`. El aviso dura hasta `on_permission_granted`.
     pub fn on_permission_missing(&mut self, permission: PermissionKind, _at: UnixMs) {
         let message = match permission {
+            _ if !cfg!(target_os = "macos") => elsewhere(permission),
             PermissionKind::ScreenRecording => {
                 "Grabación de pantalla sin permiso: no habrá capturas (el audio se graba bien). Actívalo en Ajustes del Sistema › Privacidad › Grabación de pantalla; si ya está activado, quita acta de la lista (−) y vuelve a añadirla (el permiso guardado puede ser de la 0.1.4 o anterior, o de una copia sin firma). Se reintenta solo."
             }
@@ -257,6 +278,35 @@ impl HealthMonitor {
         }
     }
 
+    /// El aviso de una pista que lleva `ms` dando ceros exactos, si toca.
+    fn zeros_message(&self, track: Track, heard: bool, ms: u64) -> Option<String> {
+        let (limit, message) = match (track, self.zeros_mean_denied) {
+            (Track::Mic, true) => (
+                self.config.zeros_ms,
+                "El micrófono solo da silencio digital. Revisa el permiso de Micrófono; \
+                 si el portátil tiene la tapa cerrada, su micro integrado está apagado: \
+                 elige otro micrófono en Ajustes.",
+            ),
+            (Track::Mic, false) => (
+                self.config.zeros_ms,
+                "Tu micrófono no da sonido. Mira si está silenciado (muchos cascos tienen un botón) \
+                 o elige otro micrófono en Ajustes.",
+            ),
+            (Track::System, true) => (
+                self.config.zeros_ms,
+                "La pista del sistema solo recibe silencio digital: probablemente falta el permiso de audio.",
+            ),
+            // Todos callados: es lo normal, no un fallo.
+            (Track::System, false) if heard => return None,
+            (Track::System, false) => (
+                self.config.zeros_ms.max(NEVER_HEARD_MS),
+                "Aún no se ha oído a nadie en la llamada. Si hay alguien hablando, \
+                 detén la grabación y vuelve a empezar.",
+            ),
+        };
+        (ms >= limit).then(|| message.to_owned())
+    }
+
     /// Llamar a 1 Hz. Devuelve avisos NUEVOS o LIMPIADOS desde el último tick.
     pub fn tick(&mut self, now: UnixMs, free_disk_bytes: Option<u64>) -> Vec<HealthWarning> {
         let mut out = std::mem::take(&mut self.one_shot);
@@ -275,18 +325,9 @@ impl HealthMonitor {
                     wanted.push((HealthIssue::TrackStalled { track }, stalled_msg(track)));
                 }
                 if let Some(z) = t.zero_since
-                    && now.since(z).max(0) as u64 >= self.config.zeros_ms
+                    && let Some(message) =
+                        self.zeros_message(track, t.heard, now.since(z).max(0) as u64)
                 {
-                    let message = match track {
-                        Track::Mic => "El micrófono solo da silencio digital. Revisa el permiso de Micrófono; \
-                            si el portátil tiene la tapa cerrada, su micro integrado está apagado: \
-                            elige otro micrófono en Ajustes."
-                            .to_owned(),
-                        Track::System => format!(
-                            "La pista {} solo recibe silencio digital: probablemente falta el permiso de audio.",
-                            track_es(track)
-                        ),
-                    };
                     wanted.push((HealthIssue::TrackAllZeros { track }, message));
                 }
                 if now.since(t.last_segment).max(0) as u64 >= self.segment_ms + self.config.segment_grace_ms {
@@ -391,4 +432,24 @@ pub fn stalled_gave_up_message(track: Track) -> String {
         "La pista {} no entrega audio y no se ha podido recuperar. Detén la grabación y vuelve a empezar.",
         track_es(track)
     )
+}
+
+/// Lo mismo en Windows y Linux, sin mandar a paneles que allí no existen.
+fn elsewhere(permission: PermissionKind) -> &'static str {
+    match permission {
+        PermissionKind::ScreenRecording if cfg!(target_os = "linux") => {
+            "No se puede capturar la pantalla: no habrá capturas (el audio se graba bien). En Wayland hay que aceptar la ventana que pregunta qué compartir. Se reintenta solo."
+        }
+        PermissionKind::ScreenRecording => "No se puede capturar la pantalla: no habrá capturas (el audio se graba bien). Se reintenta solo.",
+        PermissionKind::Microphone if cfg!(windows) => {
+            "El micrófono está bloqueado: tu voz no se está grabando. Actívalo en Configuración › Privacidad y seguridad › Micrófono."
+        }
+        PermissionKind::Microphone => "No se puede abrir el micrófono: tu voz no se está grabando. Comprueba el sonido del escritorio.",
+        PermissionKind::SystemAudio => "No se puede grabar el audio del sistema: no se graba a los demás.",
+        PermissionKind::Accessibility if cfg!(target_os = "linux") => {
+            "acta no puede ver los nombres de Teams: la app no publica su accesibilidad. Actívala en Ajustes → Permisos y vuelve a abrir Teams. El audio se graba bien."
+        }
+        PermissionKind::Accessibility => "acta no puede ver los nombres de Teams: la app no publica su accesibilidad. El audio se graba bien.",
+        PermissionKind::Automation => "No se detectará Google Meet (el audio se graba bien).",
+    }
 }

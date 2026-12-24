@@ -1,6 +1,7 @@
 name: ci
 
-# Verificación completa en macOS (el sidecar Swift y el audio solo compilan allí).
+# Verificación en macOS, Windows y Linux. En Windows y Linux, además, se crean los
+# paquetes (artefactos, sin publicar) y se prueban instalados, de principio a fin.
 # Solo en pull requests y a mano: los minutos de macOS son caros en repos privados.
 on:
   pull_request:
@@ -43,10 +44,34 @@ jobs:
       - name: Verificar (guards, cargo, clippy, tests, swift build, tsc, vitest)
         run: scripts/verify.sh
 
+  # El sonido de la reunión simulada: voces sintéticas libres (Piper).
+  voces:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Generar las voces
+        run: |
+          pip install "piper-tts==1.3.0" numpy
+          mkdir -p "$RUNNER_TEMP/piper"
+          python -m piper.download_voices --download-dir "$RUNNER_TEMP/piper" es_ES-davefx-medium es_ES-sharvard-medium
+          python scripts/e2e/voces.py "$RUNNER_TEMP/piper" voces
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voces
+          path: voces
+          if-no-files-found: error
+
   windows:
+    needs: voces
     runs-on: windows-latest
-    continue-on-error: true
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -54,7 +79,7 @@ jobs:
         with:
           components: clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/rust-cache
 
       - uses: pnpm/action-setup@v4
         with:
@@ -66,14 +91,301 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
 
-      - name: Comprobar Rust
-        run: cargo check --locked --workspace --all-targets
+      - uses: actions/download-artifact@v4
+        with:
+          name: voces
+          path: voces
+
+      - name: Modelos de voz (caché)
+        uses: actions/cache@v4
+        with:
+          path: modelos-voz
+          key: modelos-voz-${{ hashFiles('crates/acta-sidecar-kit/src/speech/models.rs') }}
+          enableCrossOsArchive: true
+
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
       - name: Tests de Rust
         run: cargo test --locked --workspace --no-fail-fast
-      - name: Comprobar TypeScript
+
+      - name: Interfaz (tipos y tests)
         working-directory: apps/desktop
+        shell: bash
         run: |
           pnpm install --frozen-lockfile
           pnpm exec tsc --noEmit
+          pnpm exec vitest run
+
+      - name: Voz local con los modelos reales
+        shell: bash
+        env:
+          ACTA_MODELS_DIR: ${{ github.workspace }}/modelos-voz
+          ACTA_SPEECH_WAV: ${{ github.workspace }}/voces/system.wav
+        run: |
+          export ACTA_SPEECH_TEXT="$(jq -r .system voces/esperado.json)" ACTA_SPEECH_VOICES="$(jq -r .voces voces/esperado.json)"
+          cargo test --locked -p acta-sidecar-kit --features speech --test real_speech -- --ignored --nocapture
+
+      - name: Nombres de Teams en un navegador real (UI Automation)
+        run: cargo test --locked -p acta-win -- --ignored --nocapture the_names_of_a_meeting
+
+  linux:
+    needs: voces
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libpipewire-0.3-dev libdbus-1-dev libssl-dev clang patchelf xvfb \
+            at-spi2-core pipewire pipewire-bin wireplumber xdg-desktop-portal python3-dbus python3-gi \
+            gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-pipewire
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: ./.github/actions/rust-cache
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voces
+          path: voces
+
+      - name: Modelos de voz (caché)
+        uses: actions/cache@v4
+        with:
+          path: modelos-voz
+          key: modelos-voz-${{ hashFiles('crates/acta-sidecar-kit/src/speech/models.rs') }}
+          enableCrossOsArchive: true
+
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Tests de Rust
+        run: cargo test --locked --workspace --no-fail-fast
+
+      - name: Interfaz (tipos y tests)
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec tsc --noEmit
+          pnpm exec vitest run
+
+      - name: Voz local con los modelos reales
+        shell: bash
+        env:
+          ACTA_MODELS_DIR: ${{ github.workspace }}/modelos-voz
+          ACTA_SPEECH_WAV: ${{ github.workspace }}/voces/system.wav
+        run: |
+          export ACTA_SPEECH_TEXT="$(jq -r .system voces/esperado.json)" ACTA_SPEECH_VOICES="$(jq -r .voces voces/esperado.json)"
+          cargo test --locked -p acta-sidecar-kit --features speech --test real_speech -- --ignored --nocapture
+
+      - name: Capturas en X11
+        run: xvfb-run -s "-screen 0 1280x800x24" cargo test --locked -p acta-linux -- --ignored --nocapture the_whole_screen
+
+      - name: Nombres de Teams en un navegador real (AT-SPI)
+        run: dbus-run-session -- xvfb-run -s "-screen 0 1280x800x24" cargo test --locked -p acta-linux -- --ignored --nocapture the_names_of_a_meeting
+
+      - name: Capturas en Wayland por el portal
+        run: dbus-run-session -- scripts/e2e/portal.sh cargo test --locked -p acta-linux -- --ignored --nocapture the_desktop_hands_over
+
+  windows-paquete:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: ./.github/actions/rust-cache
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - name: Instalador NSIS (sin firma)
+        shell: bash
+        run: scripts/package-windows.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acta-windows-x64
+          path: target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+
+  # Con Ubuntu 24.04 o posterior: el onnxruntime precompilado pide glibc 2.38.
+  linux-paquete:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencias del sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libpipewire-0.3-dev libdbus-1-dev libssl-dev clang patchelf libfuse2t64 file
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: ./.github/actions/rust-cache
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - name: Sidecar
+        run: |
+          cargo build --locked --release -p acta-linux
+          mkdir -p apps/desktop/src-tauri/binaries
+          cp target/release/acta-linux apps/desktop/src-tauri/binaries/acta-linux-x86_64-unknown-linux-gnu
+
+      - name: AppImage y .deb (sin firma)
+        working-directory: apps/desktop
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec tauri build --bundles deb,appimage --no-sign --features local-embeddings --config src-tauri/tauri.bundle.linux.conf.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acta-linux-x64
+          path: |
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+
+  windows-e2e:
+    needs: [voces, windows-paquete]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voces
+          path: voces
+
+      - name: Modelos de voz (caché)
+        uses: actions/cache@v4
+        with:
+          path: modelos-voz
+          key: modelos-voz-${{ hashFiles('crates/acta-sidecar-kit/src/speech/models.rs') }}
+          enableCrossOsArchive: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: acta-windows-x64
+          path: paquete
+
+      - name: Tarjetas de sonido virtuales
+        timeout-minutes: 10
+        shell: pwsh
+        run: scripts/e2e/windows-audio.ps1
+
+      - name: Instalar acta
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem paquete -Recurse -Filter *.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/S" -Wait
+          Get-ChildItem "$env:LOCALAPPDATA\acta"
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\acta" -Filter "acta*.exe" | Where-Object Name -NotMatch "acta-win" | Select-Object -First 1
+          "ACTA=$($exe.FullName)" >> $env:GITHUB_ENV
+          # Con permisos de administrador WebView2 no hace caso a la variable de entorno: la prueba entra por aquí.
+          $policy = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item $policy -Force | Out-Null
+          Set-ItemProperty $policy $exe.Name "--remote-debugging-port=9333"
+
+      - name: De principio a fin
+        shell: pwsh
+        env:
+          ACTA_MODELS_DIR: ${{ github.workspace }}/modelos-voz
+        run: node scripts/e2e/e2e.mjs $env:ACTA voces salida
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-windows
+          path: salida
+          if-no-files-found: warn
+
+  linux-e2e:
+    needs: [voces, linux-paquete]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ACTA_MODELS_DIR: ${{ github.workspace }}/modelos-voz
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: voces
+          path: voces
+
+      - name: Modelos de voz (caché)
+        uses: actions/cache@v4
+        with:
+          path: modelos-voz
+          key: modelos-voz-${{ hashFiles('crates/acta-sidecar-kit/src/speech/models.rs') }}
+          enableCrossOsArchive: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: acta-linux-x64
+          path: paquete
+
+      - name: Escritorio y sonido virtuales
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb openbox pipewire pipewire-pulse wireplumber pulseaudio-utils webkit2gtk-driver libfuse2t64 at-spi2-core
+
+      - name: Instalar el .deb
+        run: |
+          sudo apt-get install -y ./paquete/deb/*.deb
+          dpkg -L acta | grep bin/
+
+      - name: De principio a fin con el .deb
+        run: dbus-run-session -- scripts/e2e/linux.sh node scripts/e2e/e2e.mjs "$(dpkg -L acta | grep 'bin/' | grep -v acta-linux)" voces salida/deb
+
+      - name: De principio a fin con el AppImage
+        if: always()
+        run: |
+          chmod +x paquete/appimage/*.AppImage
+          dbus-run-session -- scripts/e2e/linux.sh node scripts/e2e/e2e.mjs paquete/appimage/*.AppImage voces salida/appimage
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-linux
+          path: |
+            salida
+            /tmp/escritorio.log
+          if-no-files-found: warn

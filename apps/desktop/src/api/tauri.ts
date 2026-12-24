@@ -59,6 +59,8 @@ export function createTauriApi(): ActaApi {
     cleanupSuggestions: () => invoke(C.cleanupSuggestions),
     cleanupDelete: (ids) => invoke(C.cleanupDelete, { ids }),
     cleanupKeep: (ids) => invoke(C.cleanupKeep, { ids }),
+    audioDelete: (ids) => invoke(C.audioDelete, { ids }),
+    audioPurgePreview: (olderThanDays) => invoke(C.audioPurgePreview, { olderThanDays }),
 
     search: (query) => invoke(C.search, { query }),
     chatThreadsList: (scope) => invoke(C.chatThreadsList, { scope: scope ?? null }),

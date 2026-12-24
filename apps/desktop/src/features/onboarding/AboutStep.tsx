@@ -2,6 +2,7 @@ import { ChipsInput } from "../../shared/ui/ChipsInput";
 import { Select } from "../../shared/ui/ui";
 import { languageOptions } from "../settings/languages";
 import { StepHead } from "./steps";
+import { say } from "../../shared/os";
 
 export interface AboutState {
   name: string;
@@ -32,13 +33,13 @@ export function AboutStep({ about, onAbout, systemName, systemLanguage }: Props)
     <div className="ob-step">
       <StepHead
         title="Sobre ti"
-        sub="acta usa tu nombre para saber qué tareas y menciones son tuyas. Se guarda en este Mac y no sale de él, salvo dentro del texto de la reunión que se envía al proveedor de IA que tú elijas."
+        sub={say("acta usa tu nombre para saber qué tareas y menciones son tuyas. Se guarda en este Mac y no sale de él, salvo dentro del texto de la reunión que se envía al proveedor de IA que tú elijas.")}
       />
       <div className="group">
         <div className="row">
           <span className="row-text">
             <span className="row-label">Tu nombre</span>
-            {systemName !== null && about.name === systemName ? <span className="row-hint ob-from-system">Lo hemos tomado de tu cuenta de macOS</span> : null}
+            {systemName !== null && about.name === systemName ? <span className="row-hint ob-from-system">{say("Lo hemos tomado de tu cuenta de macOS")}</span> : null}
           </span>
           <span className="row-control">
             <input aria-label="Tu nombre" placeholder="Nombre y apellido" autoComplete="off" value={about.name} onChange={(e) => onAbout({ ...about, name: e.target.value })} />
@@ -57,7 +58,7 @@ export function AboutStep({ about, onAbout, systemName, systemLanguage }: Props)
           <span className="row-text">
             <span className="row-label">Idioma de las reuniones</span>
             <span className="row-hint">Dirige la transcripción y el idioma del acta. La interfaz de acta está, por ahora, en español.</span>
-            {systemLanguage !== null && about.language === systemLanguage ? <span className="row-hint ob-from-system">Lo hemos tomado de los idiomas de tu Mac</span> : null}
+            {systemLanguage !== null && about.language === systemLanguage ? <span className="row-hint ob-from-system">{say("Lo hemos tomado de los idiomas de tu Mac")}</span> : null}
           </span>
           <span className="row-control">
             <Select label="Idioma de las reuniones" value={about.language} onChange={(e) => onAbout({ ...about, language: e.target.value })}>
