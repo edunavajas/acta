@@ -12,7 +12,7 @@ import { NAN_UNMETERED, PRESETS } from "../providers/presets";
 import { Field } from "../settings/fields";
 import type { AiChoice, AiState, OwnService } from "./aiChoice";
 import { StepHead } from "./steps";
-import { OS, say } from "../../shared/os";
+import { HAS_BUILT_IN_MODEL, say } from "../../shared/os";
 
 interface Props {
   ai: AiState;
@@ -131,7 +131,7 @@ export function AiStep({ ai, onAi, cli, onDetectCli, local, localError, builtIn,
         <Option id="openCode" current={ai.choice} onPick={pick} logo={<BrandLogo brand="opencode" />} title="OpenCode">
           <CliStatus path={cli?.opencode} pending={pending} />
         </Option>
-        {OS === "macos" ? (
+        {HAS_BUILT_IN_MODEL ? (
           <Option id="builtIn" current={ai.choice} onPick={pick} logo={iconTile(<Cpu strokeWidth={1.9} />)} title="Modelo integrado" tag={<Badge tone="accent">Sin instalar nada</Badge>}>
             {say("acta descarga un modelo y lo ejecuta en tu Mac.")}
           </Option>

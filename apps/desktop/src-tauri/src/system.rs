@@ -123,9 +123,56 @@ pub async fn hardware_info(data_root: &Path) -> acta_core::llm::local::HardwareI
         .unwrap_or(HardwareInfo { ram_bytes: 8 * GIB, chip: "Mac".into(), apple_silicon: cfg!(target_arch = "aarch64"), free_disk_bytes: free })
 }
 
-/// Fuera de macOS no hay modelo integrado que recomendar (llama.cpp solo se
-/// descarga para macOS): basta con el disco y un valor prudente.
-#[cfg(not(target_os = "macos"))]
+/// Memoria y procesador de este PC; si algo no se puede leer, lo mismo que en macOS.
+#[cfg(windows)]
+pub async fn hardware_info(data_root: &Path) -> acta_core::llm::local::HardwareInfo {
+    use acta_core::llm::local::{GIB, HardwareInfo};
+    HardwareInfo {
+        ram_bytes: total_ram().unwrap_or(8 * GIB),
+        chip: processor_name().unwrap_or_else(|| "PC".into()),
+        apple_silicon: false,
+        free_disk_bytes: disk_free(data_root),
+    }
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn total_ram() -> Option<u64> {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    // SAFETY: `status` es una estructura propia con su tamaño en `dwLength`, como pide la llamada.
+    unsafe { GlobalMemoryStatusEx(&mut status) }.ok()?;
+    Some(status.ullTotalPhys)
+}
+
+/// "12th Gen Intel(R) Core(TM) i5-1240P", del registro.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn processor_name() -> Option<String> {
+    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    use windows::core::w;
+    let mut text = [0u16; 128];
+    let mut bytes = size_of_val(&text) as u32;
+    // SAFETY: `text` y `bytes` son locales y `bytes` lleva el tamaño real de `text`.
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0"),
+            w!("ProcessorNameString"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(text.as_mut_ptr().cast()),
+            Some(&mut bytes),
+        )
+    };
+    read.ok().ok()?;
+    let end = text.iter().position(|c| *c == 0).unwrap_or(text.len());
+    Some(String::from_utf16_lossy(&text[..end]).trim().to_owned()).filter(|s| !s.is_empty())
+}
+
+/// En Linux no hay modelo integrado que recomendar: basta con el disco y un
+/// valor prudente.
+#[cfg(not(any(target_os = "macos", windows)))]
 pub async fn hardware_info(data_root: &Path) -> acta_core::llm::local::HardwareInfo {
     use acta_core::llm::local::{GIB, HardwareInfo};
     HardwareInfo { ram_bytes: 8 * GIB, chip: "PC".into(), apple_silicon: false, free_disk_bytes: disk_free(data_root) }

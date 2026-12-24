@@ -131,11 +131,15 @@ schemars = "1.0"
 sha2 = "0.10.9"
 flate2 = "1.1"
 tar = { version = "0.4.44", default-features = false }
+# El paquete de llama.cpp para Windows es un .zip.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 # --- app / integración (WP6) ---
 tauri = { version = "2.9", features = ["macos-private-api", "protocol-asset"] }
 tauri-build = { version = "2.5", features = [] }
 tauri-plugin-opener = "2.5"
+# Windows y Linux: abrir acta otra vez enseña la que ya está abierta (en macOS lo hace el sistema).
+tauri-plugin-single-instance = "2.5"
 auto-launch = "0.6"
 tauri-nspanel = "2.1"
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }

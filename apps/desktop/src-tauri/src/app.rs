@@ -1284,9 +1284,10 @@ impl AppCore {
         match entry.fit {
             ModelFit::TooBig => {
                 return Err(PortError::InvalidInput(format!(
-                    "{} necesita al menos {} GB de memoria y este Mac tiene {}.",
+                    "{} necesita al menos {} GB de memoria y este {} tiene {}.",
                     entry.model.name,
                     entry.model.min_ram_gb,
+                    if cfg!(target_os = "macos") { "Mac" } else { "equipo" },
                     status.hardware.ram_gb()
                 )));
             }
@@ -1299,10 +1300,10 @@ impl AppCore {
             }
             ModelFit::Comfortable | ModelFit::Tight => {}
         }
-        // El llama.cpp que acta descarga es el de macOS. En los demás solo vale
-        // si ya hay un llama-server en el equipo.
-        if cfg!(not(target_os = "macos")) && status.runtime.source.is_none() {
-            return Err(PortError::InvalidInput("El modelo integrado solo está en macOS. Usa Ollama o LM Studio.".into()));
+        // acta descarga llama.cpp para macOS y Windows. En Linux solo vale si ya
+        // hay un llama-server en el equipo.
+        if cfg!(target_os = "linux") && status.runtime.source.is_none() {
+            return Err(PortError::InvalidInput("El modelo integrado solo está en macOS y Windows. Usa Ollama o LM Studio.".into()));
         }
         if entry.downloading {
             return Ok(());

@@ -1,19 +1,19 @@
 //! El `llama-server` (llama.cpp) que ejecuta el modelo local integrado.
 //!
-//! acta no compila llama.cpp: descarga el binario oficial para macOS arm64 de
-//! una versión FIJADA de <https://github.com/ggml-org/llama.cpp/releases>
-//! (17 MB, con Metal) y comprueba su SHA-256. Del `.tar.gz` solo se extraen
-//! `llama-server`, sus `.dylib` y la licencia. No se firma nada: los binarios
-//! oficiales ya vienen firmados ad hoc por el enlazador.
+//! acta no compila llama.cpp: descarga el binario oficial de una versión FIJADA
+//! de <https://github.com/ggml-org/llama.cpp/releases> y comprueba su SHA-256.
+//! Del paquete solo se extraen `llama-server`, sus bibliotecas y la licencia.
+//!
+//! - macOS arm64: `.tar.gz` de 17 MB, con Metal. No se firma nada: los binarios
+//!   oficiales ya vienen firmados ad hoc por el enlazador.
+//! - Windows x64: `.zip` de 38 MB, con Vulkan. Si el equipo no tiene Vulkan, el
+//!   propio llama.cpp usa el procesador.
 //!
 //! Orden de búsqueda: `ACTA_LLAMA_SERVER` → junto al ejecutable de la app →
 //! el descargado → Homebrew (`brew install llama.cpp`), que sirve de respaldo
 //! si la red de la empresa bloquea GitHub.
 //!
-//! La extracción es portable (fuera de unix no crea enlaces ni fija el bit de
-//! ejecución), pero el binario fijado es de macOS arm64: en otras plataformas
-//! `pinned()` sigue apuntando a ese artefacto y el servidor no arrancará. Dar
-//! soporte real al runtime integrado en Windows es trabajo aparte.
+//! En Linux acta no lo ofrece: `pinned()` sigue apuntando al de macOS.
 
 use super::download::{CancelFlag, DownloadSpec, Progress, download};
 use acta_core::llm::local::RuntimeSource;
@@ -21,7 +21,7 @@ use acta_core::{PortError, PortResult};
 use std::path::{Path, PathBuf};
 
 pub const LLAMA_SERVER_ENV: &str = "ACTA_LLAMA_SERVER";
-pub const SERVER_BINARY: &str = "llama-server";
+pub const SERVER_BINARY: &str = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
 
 /// Una versión publicada de llama.cpp.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,8 +34,21 @@ pub struct RuntimeRelease {
 }
 
 impl RuntimeRelease {
-    /// La versión con la que se ha probado acta (16-nov-2026, macOS arm64).
+    /// La versión con la que se ha probado acta.
     pub fn pinned() -> Self {
+        if cfg!(windows) { Self::windows_x64() } else { Self::macos_arm64() }
+    }
+
+    fn windows_x64() -> Self {
+        Self {
+            tag: "b12444".into(),
+            url: "https://github.com/ggml-org/llama.cpp/releases/download/b12444/llama-b12444-bin-win-vulkan-x64.zip".into(),
+            sha256: "86a9153509c26b999c61791b48058c9c69bbcf43f2ff66e9b10c64991c472f47".into(),
+            size_bytes: 38_302_026,
+        }
+    }
+
+    fn macos_arm64() -> Self {
         Self {
             tag: "b12444".into(),
             url: "https://github.com/ggml-org/llama.cpp/releases/download/b12444/llama-b12444-bin-macos-arm64.tar.gz".into(),
@@ -92,21 +105,60 @@ impl RuntimeSearch {
     }
 }
 
-/// ¿Hace falta este fichero del `.tar.gz`?
+/// ¿Hace falta este fichero del paquete?
 fn wanted(name: &str) -> bool {
-    name == SERVER_BINARY || name == "LICENSE" || name.ends_with(".dylib")
+    name == SERVER_BINARY || name.starts_with("LICENSE") || name.ends_with(".dylib") || name.ends_with(".dll")
 }
 
-/// Extrae del `.tar.gz` lo necesario en `dest` (plano, sin la carpeta raíz).
-/// Los nombres se reducen a su último componente: una entrada nunca escribe
-/// fuera de `dest`.
-pub fn extract_runtime(tarball: &Path, dest: &Path) -> PortResult<()> {
+fn bad(e: impl std::fmt::Display) -> PortError {
+    PortError::InvalidResponse(format!("el paquete de llama.cpp no se puede leer: {e}"))
+}
+
+/// Escribe `dest/name`, con el bit de ejecución donde existe.
+fn write_entry(entry: &mut impl std::io::Read, dest: &Path, name: &str) -> PortResult<()> {
+    let mut f = std::fs::File::create(dest.join(name))?;
+    std::io::copy(entry, &mut f).map_err(bad)?;
     #[cfg(unix)]
-    use std::os::unix::fs::PermissionsExt;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if name == SERVER_BINARY { 0o755 } else { 0o644 };
+        f.set_permissions(std::fs::Permissions::from_mode(mode))?;
+    }
+    f.sync_all()?;
+    Ok(())
+}
+
+/// Extrae del paquete (`.tar.gz` o `.zip`) lo necesario en `dest` (plano, sin la
+/// carpeta raíz). Los nombres se reducen a su último componente: una entrada
+/// nunca escribe fuera de `dest`.
+pub fn extract_runtime(package: &Path, dest: &Path) -> PortResult<()> {
+    use std::io::{Read, Seek};
     std::fs::create_dir_all(dest)?;
-    let file = std::fs::File::open(tarball)?;
+    let mut file = std::fs::File::open(package)?;
+    let mut magic = [0; 4];
+    let is_zip = file.read_exact(&mut magic).is_ok() && magic == *b"PK\x03\x04";
+    file.rewind()?;
+    if is_zip { extract_zip(file, dest)? } else { extract_tar(file, dest)? }
+    if !dest.join(SERVER_BINARY).is_file() {
+        return Err(PortError::InvalidResponse("el paquete de llama.cpp no trae llama-server".into()));
+    }
+    Ok(())
+}
+
+fn extract_zip(file: std::fs::File, dest: &Path) -> PortResult<()> {
+    let mut archive = zip::ZipArchive::new(file).map_err(bad)?;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(bad)?;
+        let Some(name) = entry.enclosed_name().and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_owned)) else { continue };
+        if entry.is_file() && wanted(&name) {
+            write_entry(&mut entry, dest, &name)?;
+        }
+    }
+    Ok(())
+}
+
+fn extract_tar(file: std::fs::File, dest: &Path) -> PortResult<()> {
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(file));
-    let bad = |e: std::io::Error| PortError::InvalidResponse(format!("el paquete de llama.cpp no se puede leer: {e}"));
     for entry in archive.entries().map_err(bad)? {
         let mut entry = entry.map_err(bad)?;
         let path = entry.path().map_err(bad)?.into_owned();
@@ -114,32 +166,20 @@ pub fn extract_runtime(tarball: &Path, dest: &Path) -> PortResult<()> {
         if !wanted(&name) {
             continue;
         }
-        let out = dest.join(&name);
         let kind = entry.header().entry_type();
         if kind.is_symlink() {
             // `libllama.dylib -> libllama.1.dylib`: solo enlaces a un vecino.
-            // Fuera de unix no se crean: los paquetes de Windows no los traen y
-            // crearlos requiere privilegios que la app no pide.
+            // Fuera de unix no se crean: requiere privilegios que la app no pide.
             #[cfg(unix)]
             {
+                let out = dest.join(&name);
                 let Some(target) = entry.link_name().map_err(bad)?.and_then(|t| t.file_name().map(|n| n.to_os_string())) else { continue };
                 let _ = std::fs::remove_file(&out);
                 std::os::unix::fs::symlink(target, &out)?;
             }
         } else if kind.is_file() {
-            let mut f = std::fs::File::create(&out)?;
-            std::io::copy(&mut entry, &mut f).map_err(bad)?;
-            // En Windows no hay bit de ejecución que fijar.
-            #[cfg(unix)]
-            {
-                let mode = if name == SERVER_BINARY { 0o755 } else { 0o644 };
-                f.set_permissions(std::fs::Permissions::from_mode(mode))?;
-            }
-            f.sync_all()?;
+            write_entry(&mut entry, dest, &name)?;
         }
-    }
-    if !dest.join(SERVER_BINARY).is_file() {
-        return Err(PortError::InvalidResponse("el paquete de llama.cpp no trae llama-server".into()));
     }
     Ok(())
 }
@@ -159,26 +199,26 @@ pub async fn install_runtime(
     if binary.is_file() {
         return Ok(binary);
     }
-    let tarball = runtime_dir.join(format!("llama-{}.tar.gz", release.tag));
+    let package = runtime_dir.join(format!("llama-{}.download", release.tag));
     let spec = DownloadSpec {
         url: release.url.clone(),
-        dest: tarball.clone(),
+        dest: package.clone(),
         sha256: release.sha256.clone(),
         size_bytes: (release.size_bytes > 0).then_some(release.size_bytes),
     };
     download(client, &spec, cancel, progress).await?;
     let staging = runtime_dir.join(format!("{}.installing", release.tag));
-    let (tar_in, staging_in, final_in) = (tarball.clone(), staging.clone(), final_dir.clone());
+    let (package_in, staging_in, final_in) = (package.clone(), staging.clone(), final_dir.clone());
     let installed = tokio::task::spawn_blocking(move || -> PortResult<()> {
         let _ = std::fs::remove_dir_all(&staging_in);
-        extract_runtime(&tar_in, &staging_in)?;
+        extract_runtime(&package_in, &staging_in)?;
         let _ = std::fs::remove_dir_all(&final_in);
         std::fs::rename(&staging_in, &final_in)?;
         Ok(())
     })
     .await
     .map_err(|e| PortError::Internal(format!("join: {e}")))?;
-    let _ = tokio::fs::remove_file(&tarball).await;
+    let _ = tokio::fs::remove_file(&package).await;
     if let Err(e) = installed {
         let _ = tokio::fs::remove_dir_all(&staging).await;
         return Err(e);
@@ -188,6 +228,7 @@ pub async fn install_runtime(
 
 #[cfg(test)]
 pub(crate) mod testing {
+    use super::SERVER_BINARY;
     use std::io::Write;
     use std::path::Path;
 
@@ -202,7 +243,7 @@ pub(crate) mod testing {
             h.set_cksum();
             builder.append_data(&mut h, format!("llama-b1/{name}"), body).expect("append");
         };
-        add("llama-server", server_script.as_bytes(), 0o755);
+        add(SERVER_BINARY, server_script.as_bytes(), 0o755);
         add("libllama.1.dylib", b"dylib", 0o644);
         add("llama-cli", b"no hace falta", 0o755);
         add("LICENSE", b"MIT", 0o644);
@@ -216,10 +257,20 @@ pub(crate) mod testing {
         gz.finish().expect("gz")
     }
 
+    /// `.zip` con la forma del paquete de Windows: todo en la raíz.
+    pub fn fake_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, body) in entries {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default()).expect("start");
+            zip.write_all(body).expect("write");
+        }
+        zip.finish().expect("zip").into_inner()
+    }
+
     /// Tar con una entrada que intenta salirse de la carpeta.
     pub fn evil_tarball() -> Vec<u8> {
         let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
-        for (name, body) in [("x/llama-server", &b"#!/bin/sh\n"[..]), ("x/sub/../../evil.dylib", &b"malo"[..])] {
+        for (name, body) in [(format!("x/{SERVER_BINARY}"), &b"#!/bin/sh\n"[..]), ("x/sub/../../evil.dylib".into(), &b"malo"[..])] {
             let mut h = tar::Header::new_gnu();
             h.set_size(body.len() as u64);
             h.set_mode(0o644);
@@ -262,12 +313,31 @@ mod tests {
     }
 
     #[test]
-    fn pinned_release_points_at_the_official_macos_arm64_build() {
-        let r = RuntimeRelease::pinned();
-        assert!(r.url.starts_with("https://github.com/ggml-org/llama.cpp/releases/download/"));
-        assert!(r.url.contains(&r.tag) && r.url.ends_with("bin-macos-arm64.tar.gz"));
-        assert_eq!(r.sha256.len(), 64);
-        assert!(r.size_bytes > 1_000_000);
+    fn pinned_releases_point_at_the_official_builds() {
+        for (r, file) in [(RuntimeRelease::macos_arm64(), "bin-macos-arm64.tar.gz"), (RuntimeRelease::windows_x64(), "bin-win-vulkan-x64.zip")] {
+            assert!(r.url.starts_with("https://github.com/ggml-org/llama.cpp/releases/download/"));
+            assert!(r.url.contains(&r.tag) && r.url.ends_with(file));
+            assert_eq!(r.sha256.len(), 64);
+            assert!(r.size_bytes > 1_000_000);
+        }
+        let here = RuntimeRelease::pinned();
+        assert_eq!(here.url.contains("-win-"), cfg!(windows));
+    }
+
+    #[test]
+    fn the_windows_zip_is_extracted_the_same_way() {
+        let d = tempfile::tempdir().expect("tmp");
+        let package = d.path().join("rt.download");
+        let body = fake_zip(&[(SERVER_BINARY, b"exe"), ("ggml.dll", b"dll"), ("LICENSE-LLVM-OpenMP", b"lic"), ("llama-cli.exe", b"no hace falta"), ("../evil.dll", b"malo")]);
+        std::fs::write(&package, body).expect("write");
+        let dest = d.path().join("out");
+        extract_runtime(&package, &dest).expect("extract");
+        let mut names: Vec<String> =
+            std::fs::read_dir(&dest).expect("ls").flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, ["LICENSE-LLVM-OpenMP", "ggml.dll", SERVER_BINARY]);
+        assert_eq!(std::fs::read(dest.join("ggml.dll")).expect("dll"), b"dll");
+        assert!(!d.path().join("evil.dll").exists());
     }
 
     #[test]
@@ -283,10 +353,10 @@ mod tests {
         let brew = d.path().join("brew/llama-server");
         touch_executable(&brew);
         assert_eq!(s.locate(), Some(RuntimeLocation { path: brew, source: RuntimeSource::Homebrew }));
-        let downloaded = d.path().join("runtime/b1/llama-server");
+        let downloaded = d.path().join("runtime/b1").join(SERVER_BINARY);
         touch_executable(&downloaded);
         assert_eq!(s.locate().map(|l| l.source), Some(RuntimeSource::Downloaded));
-        touch_executable(&d.path().join("app/llama-server"));
+        touch_executable(&d.path().join("app").join(SERVER_BINARY));
         assert_eq!(s.locate().map(|l| l.source), Some(RuntimeSource::Bundled));
         let custom = d.path().join("custom/llama-server");
         touch_executable(&custom);
@@ -300,7 +370,7 @@ mod tests {
     #[test]
     fn another_version_on_disk_is_not_used() {
         let d = tempfile::tempdir().expect("tmp");
-        touch_executable(&d.path().join("runtime/b0/llama-server"));
+        touch_executable(&d.path().join("runtime/b0").join(SERVER_BINARY));
         assert_eq!(search(d.path()).locate(), None);
     }
 
@@ -318,7 +388,7 @@ mod tests {
         #[cfg(unix)]
         assert_eq!(names, ["LICENSE", "libllama.1.dylib", "libllama.dylib", "llama-server"]);
         #[cfg(not(unix))]
-        assert_eq!(names, ["LICENSE", "libllama.1.dylib", "llama-server"]);
+        assert_eq!(names, ["LICENSE", "libllama.1.dylib", SERVER_BINARY]);
         #[cfg(unix)]
         {
             let mode = std::fs::metadata(dest.join("llama-server")).expect("meta").permissions().mode();
@@ -355,9 +425,9 @@ mod tests {
         let runtime_dir = d.path().join("runtime");
         let client = reqwest::Client::new();
         let bin = install_runtime(&client, &release, &runtime_dir, &CancelFlag::default(), &|_| {}).await.expect("install");
-        assert_eq!(bin, runtime_dir.join("b1/llama-server"));
+        assert_eq!(bin, runtime_dir.join("b1").join(SERVER_BINARY));
         assert!(bin.is_file());
-        assert!(!runtime_dir.join("llama-b1.tar.gz").exists() && !runtime_dir.join("b1.installing").exists());
+        assert!(!runtime_dir.join("llama-b1.download").exists() && !runtime_dir.join("b1.installing").exists());
         // Ya instalado: ni una petición más.
         install_runtime(&client, &release, &runtime_dir, &CancelFlag::default(), &|_| {}).await.expect("again");
         assert_eq!(srv.ranges().len(), 1);

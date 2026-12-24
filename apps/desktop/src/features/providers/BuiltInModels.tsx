@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { HardwareInfo, LocalLlmDownload, LocalLlmStatus, LocalModelStatus, ProviderTestResult } from "../../api";
 import { useApi, useApiEvent } from "../../app/ApiContext";
 import { Badge, Button, IconButton, ProgressBar, Spinner, StatusDot, errorMessage } from "../../shared/ui/ui";
-import { OS, say } from "../../shared/os";
+import { HAS_BUILT_IN_MODEL, OS, say } from "../../shared/os";
 
 const GB = 1e9;
 const GIB = 1024 ** 3;
@@ -91,7 +91,7 @@ function fitNote(m: LocalModelStatus, hw: HardwareInfo): { text: string; blocked
     case "noDisk":
       return { blocked: true, text: `No cabe en el disco: ocupa ${formatGb(m.model.sizeBytes)} y hay que dejar 2 GB libres.` };
     case "tight":
-      return { blocked: false, text: hw.appleSilicon ? "Funcionará, pero dejará poca memoria para el resto de apps." : say("En un Mac con Intel irá muy lento.") };
+      return { blocked: false, text: hw.appleSilicon ? "Funcionará, pero dejará poca memoria para el resto de apps." : OS === "windows" ? "Sin una buena tarjeta gráfica irá despacio." : "En un Mac con Intel irá muy lento." };
     default:
       return null;
   }
@@ -138,7 +138,7 @@ function ModelRow({ m, hw, state, inUse, verb, onUse }: { m: LocalModelStatus; h
           {m.recommended ? <Badge tone="accent">{say("Recomendado para tu Mac")}</Badge> : null}
           {using ? <Badge tone="ok">En uso</Badge> : null}
         </span>
-        <span className="row-hint">{model.description}</span>
+        <span className="row-hint">{say(model.description)}</span>
         <dl className="builtin-facts">
           <div>
             <dt>En disco</dt>
@@ -235,8 +235,8 @@ function ModelRow({ m, hw, state, inUse, verb, onUse }: { m: LocalModelStatus; h
  */
 export function BuiltInModels({ state, inUse = null, verb = "Usar", onUse, recommendedFirst = false }: Props) {
   const { status } = state;
-  if (OS !== "macos") {
-    return <p className="card card-empty">El modelo integrado todavía solo está en macOS. Para no salir del equipo, instala Ollama o LM Studio y elígelo como proveedor.</p>;
+  if (!HAS_BUILT_IN_MODEL) {
+    return <p className="card card-empty">El modelo integrado todavía solo está en macOS y Windows. Para no salir del equipo, instala Ollama o LM Studio y elígelo como proveedor.</p>;
   }
   if (!status && state.error) {
     return (

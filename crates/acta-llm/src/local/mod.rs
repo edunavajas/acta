@@ -194,9 +194,12 @@ impl LocalLlm {
                     tracing::warn!("no se pudo descargar llama.cpp ({e}); se usa el de Homebrew");
                 }
                 Err(e) => {
-                    return Err(PortError::Unavailable(format!(
-                        "No se pudo descargar llama.cpp: {e}. Si tu red bloquea GitHub, instala `brew install llama.cpp` y vuelve a intentarlo."
-                    )));
+                    let way_out = if cfg!(target_os = "macos") {
+                        "instala `brew install llama.cpp` y vuelve a intentarlo"
+                    } else {
+                        "usa Ollama o LM Studio"
+                    };
+                    return Err(PortError::Unavailable(format!("No se pudo descargar llama.cpp: {e}. Si tu red bloquea GitHub, {way_out}.")));
                 }
             }
         }
@@ -295,6 +298,7 @@ impl LocalRuntime for LocalLlm {
 #[cfg(test)]
 mod tests {
     use super::download::testing::{FileServer, FileServerOptions, payload, sha256_hex};
+    use super::runtime::SERVER_BINARY;
     use super::runtime::testing::{fake_tarball, touch_executable};
     use super::server::testing::{FAKE_SERVER, alive};
     use super::*;
@@ -393,7 +397,7 @@ mod tests {
         let last = r.events.lock().expect("lock").last().cloned().expect("last");
         assert!(last.done && last.error.is_none() && (last.fraction - 1.0).abs() < f32::EPSILON);
         assert_eq!(std::fs::read(model_file(&r)).expect("model"), r.body);
-        assert!(r.dir.path().join("runtime/llama/b1/llama-server").is_file());
+        assert!(r.dir.path().join("runtime/llama/b1").join(SERVER_BINARY).is_file());
 
         let s = r.llm.status(hw()).await;
         assert_eq!((s.runtime.available, s.runtime.source), (true, Some(RuntimeSource::Downloaded)));
@@ -490,12 +494,12 @@ mod tests {
         cfg.release.url = r.runtime_srv.url.clone();
         let llm = LocalLlm::new(cfg);
         let err = llm.download(MODEL, &|_| {}).await.expect_err("no runtime");
-        assert!(matches!(&err, PortError::Unavailable(m) if m.contains("brew install llama.cpp")), "{err}");
+        assert!(matches!(&err, PortError::Unavailable(m) if m.contains(if cfg!(target_os = "macos") { "brew install llama.cpp" } else { "Ollama" })), "{err}");
         assert_eq!(r.model_srv.ranges().len(), 0, "sin runtime no se bajan 1,3 GB");
     }
 
     #[tokio::test]
-    #[cfg_attr(not(unix), ignore = "el runtime integrado fijado es un binario de macOS")]
+    #[cfg_attr(not(unix), ignore = "el binario falso es un script")]
     async fn the_provider_runs_the_downloaded_model_end_to_end_and_delete_frees_everything() {
         let r = rig().await;
         download(&r).await.expect("download");

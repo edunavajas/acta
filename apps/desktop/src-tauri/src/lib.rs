@@ -19,6 +19,8 @@ pub mod app;
 mod commands;
 pub mod events;
 pub mod export;
+#[cfg(any(windows, test))]
+mod fit;
 pub mod glass;
 pub mod llm;
 pub mod native;
@@ -60,6 +62,12 @@ fn init_logging(layout: &DataLayout) -> Option<tracing_appender::non_blocking::W
         .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
         .try_init();
     res.ok().map(|()| guard)
+}
+
+/// ¿Un segundo proceso cede el paso al primero? En macOS el sistema ya reactiva
+/// la app abierta. Con `ACTA_DATA_DIR` es otra acta a propósito: puede convivir.
+fn hands_over() -> bool {
+    cfg!(not(target_os = "macos")) && std::env::var_os(system::DATA_DIR_ENV).is_none_or(|dir| dir.is_empty())
 }
 
 struct TauriEmit(AppHandle);
@@ -168,11 +176,17 @@ pub fn run() {
     }
     let _log_guard = init_logging(&layout);
     // Una segunda acta crearía un segundo icono en la barra de menús.
+    let mut duplicate = false;
     let _instance = match instance::InstanceLock::acquire(layout.root()) {
         instance::Acquire::Owned(lock) => Some(lock),
         instance::Acquire::AlreadyRunning => {
             tracing::warn!("acta ya está abierta: se cierra esta segunda instancia");
-            return;
+            if !hands_over() {
+                return;
+            }
+            // Antes de cerrarse avisa a la primera, que enseña su ventana.
+            duplicate = true;
+            None
         }
         instance::Acquire::Unavailable => {
             tracing::warn!("no se pudo tomar el candado de instancia única: se arranca sin él");
@@ -181,13 +195,32 @@ pub fn run() {
     };
 
     let positions_file = layout.root().join("overlay-positions.json");
-    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
+    let builder = tauri::Builder::default();
+    // El primero de todos: el segundo proceso termina aquí, sin llegar a `setup`.
+    #[cfg(not(target_os = "macos"))]
+    let builder = if hands_over() {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Err(e) = commands::show_main(app, None) {
+                tracing::warn!("no se pudo enseñar la ventana de la acta abierta: {e}");
+            }
+        }))
+    } else {
+        builder
+    };
+    let builder = builder.plugin(tauri_plugin_opener::init());
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
 
     let app = builder
         .setup(move |app| {
             let handle = app.handle().clone();
+            if duplicate {
+                // No se pudo avisar a la primera: aun así, nunca dos a la vez.
+                handle.cleanup_before_exit();
+                std::process::exit(0);
+            }
+            #[cfg(windows)]
+            fit::install(&handle);
             let core: Core = Arc::new(tauri::async_runtime::block_on(build_core(layout.clone(), handle.clone()))?);
             app.manage(core.clone());
             #[cfg(target_os = "macos")]

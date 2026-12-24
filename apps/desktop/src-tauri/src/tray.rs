@@ -6,7 +6,7 @@ use acta_core::api::SessionSnapshot;
 use acta_core::recording::{PromptAnswer, SessionState};
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager};
 
 const TRAY_ID: &str = "acta";
@@ -158,7 +158,16 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("acta")
         .menu(&menu)
-        .show_menu_on_left_click(true)
+        // En Windows el clic izquierdo abre la app y el derecho saca el menú.
+        .show_menu_on_left_click(!cfg!(windows))
+        .on_tray_icon_event(|tray, event| {
+            if cfg!(windows)
+                && let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event
+                && let Err(e) = show_main(tray.app_handle(), None)
+            {
+                tracing::warn!("no se pudo abrir acta desde la bandeja: {e}");
+            }
+        })
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => {
                 let _ = show_main(app, None);

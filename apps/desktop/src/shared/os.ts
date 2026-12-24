@@ -10,6 +10,9 @@ export function osOf(userAgent: string): Os {
 
 export const OS: Os = osOf(typeof navigator === "undefined" ? "" : navigator.userAgent);
 
+/** acta descarga y ejecuta su propio modelo de IA (llama.cpp) en estos sistemas. */
+export const HAS_BUILT_IN_MODEL = OS !== "linux";
+
 const WORDS: Record<Exclude<Os, "macos">, [RegExp, string][]> = {
   windows: [
     [/el Llavero de macOS/g, "el Administrador de credenciales de Windows"],
@@ -48,7 +51,6 @@ export const LIMITS: Record<Os, string[]> = {
     "Si se graban varias apps a la vez, se graba todo lo que suena por la salida de audio: Windows solo deja aislar una app en cada captura.",
     "Google Meet se reconoce por el título de la ventana: la pestaña de la reunión tiene que haber estado delante al menos un momento.",
     "Los títulos no se buscan en el calendario: Windows no ofrece uno común a las apps de escritorio.",
-    "El modelo de IA integrado solo está en macOS. Para no salir del equipo, usa Ollama o LM Studio.",
   ],
   linux: [
     "En Wayland ninguna app puede mirar la pantalla por su cuenta: el escritorio te pregunta una vez qué pantalla o ventana compartes. Después acta recuerda tu respuesta.",
@@ -56,6 +58,6 @@ export const LIMITS: Record<Os, string[]> = {
     "Si tu escritorio no tiene bandeja (GNOME sin extensiones), al cerrar la ventana se cierra acta. Minimízala para que siga detectando reuniones.",
     "La pastilla de acta puede salir en las capturas de pantalla completa: Linux no deja excluir una ventana.",
     "Los títulos no se buscan en el calendario: Linux no ofrece uno común a todos los escritorios.",
-    "El modelo de IA integrado solo está en macOS. Para no salir del equipo, usa Ollama o LM Studio.",
+    "El modelo de IA integrado solo está en macOS y Windows. Para no salir del equipo, usa Ollama o LM Studio.",
   ],
 };

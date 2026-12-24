@@ -43,6 +43,8 @@ html:not([data-native]) .pill-expanded { width: 360px; height: 150px; }
 .pill::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(120% 100% at 10% 0%, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 55%); pointer-events: none; z-index: -1; }
 /* Con cristal nativo (teñido de oscuro en tauri.conf.json), un velo mínimo asegura el contraste. */
 html[data-native] .pill { background: rgba(16, 16, 20, 0.66); }
+/* Windows y Linux no desenfocan lo de detrás: translúcida, el texto se mezcla con la reunión. */
+html[data-native="solid"] .pill { background: rgb(28, 28, 32); }
 
 /* El contenido entra con muelle cuando la cápsula cambia de estado. */
 .pill > *:not(.x) { transition: opacity var(--d-base) ease, transform var(--d-spring) var(--spring-soft), filter var(--d-base) ease; }
