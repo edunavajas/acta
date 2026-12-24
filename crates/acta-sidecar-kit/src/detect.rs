@@ -39,6 +39,21 @@ type Snapshot = BTreeMap<String, Observation>;
 static ROOM: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"(?i)\b([a-z]{3}-[a-z]{4}-[a-z]{3})\b").ok());
 static MEET: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"(?i)^(?:\(\d+\)\s*)?meet\s*(?::|-|–|—)\s*\S").ok());
 
+/// Lo que cada navegador añade al título de la pestaña. Edge pone también el
+/// perfil y cuántas pestañas más hay («… y 3 páginas más - Perfil 1: Microsoft Edge»),
+/// con un espacio de ancho cero dentro de su nombre.
+static BROWSER: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r"(?x)
+        (?: \s (?: y \s \d+ \s p[áa]ginas? \s m[áa]s | and \s \d+ \s more \s pages? ) )?
+        \s [-–—] \s
+        (?: (?: [^-–—:]+ : \s | (?: (?: Perfil | Profile ) \s \d+ | Personal | Trabajo | Work ) \s [-–—] \s )? Microsoft\u{200b}? \s Edge
+          | (?: Google \s Chrome | Brave | Chromium | Mozilla \s Firefox | Vivaldi | Opera ) (?: \s [-–—] \s .+ )?
+        ) $",
+    )
+    .ok()
+});
+
 /// «Meet – abc-defg-hij - Google Chrome» o «Meet: Semanal». La portada
 /// («Google Meet») no es una reunión.
 pub fn meet_tab(title: &str) -> Option<MeetTab> {
@@ -47,11 +62,8 @@ pub fn meet_tab(title: &str) -> Option<MeetTab> {
     }
     let room = ROOM.as_ref()?.captures(title).map(|c| c[1].to_lowercase());
     let url = room.map_or_else(|| "https://meet.google.com/".to_owned(), |r| format!("https://meet.google.com/{r}"));
-    let title = [" - Google Chrome", " - Microsoft\u{200b} Edge", " - Microsoft Edge", " — Mozilla Firefox", " - Brave", " - Chromium"]
-        .iter()
-        .find_map(|s| title.strip_suffix(s))
-        .unwrap_or(title);
-    Some(MeetTab { url, title: title.to_owned() })
+    let title = BROWSER.as_ref()?.replace(title, "");
+    Some(MeetTab { url, title: title.into_owned() })
 }
 
 fn diff(old: &Snapshot, new: &Snapshot) -> Vec<DetectSignalEvent> {
@@ -214,7 +226,25 @@ mod tests {
         let named = meet_tab("Meet: Semanal de producto - Google Chrome").unwrap();
         assert_eq!((named.url.as_str(), named.title.as_str()), ("https://meet.google.com/", "Meet: Semanal de producto"));
         assert_eq!(meet_tab("Google Meet - Google Chrome"), None);
+        assert_eq!(meet_tab("Google Meet - Perfil 1: Microsoft\u{200b} Edge"), None);
         assert_eq!(meet_tab("Meeting notes - Google Chrome"), None);
+    }
+
+    /// El primero está leído de Edge en un Windows 11 en español.
+    #[test]
+    fn the_title_loses_whatever_the_browser_adds() {
+        for (window, meeting) in [
+            ("Meet: Semanal - Perfil 1: Microsoft\u{200b} Edge", "Meet: Semanal"),
+            ("Meet: Semanal y 3 páginas más - Personal: Microsoft\u{200b} Edge", "Meet: Semanal"),
+            ("Meet: Semanal and 1 more page - Profile 1 - Microsoft\u{200b} Edge", "Meet: Semanal"),
+            ("Meet: Plan - fase 2 - Microsoft Edge", "Meet: Plan - fase 2"),
+            ("Meet: Semanal - Google Chrome - Edu (Trabajo)", "Meet: Semanal"),
+            ("Meet: Semanal — Mozilla Firefox", "Meet: Semanal"),
+            ("Meet: Semanal - Brave", "Meet: Semanal"),
+            ("Meet: Revisar Google Chrome", "Meet: Revisar Google Chrome"),
+        ] {
+            assert_eq!(meet_tab(window).unwrap().title, meeting, "{window}");
+        }
     }
 
     #[test]

@@ -282,6 +282,11 @@ fn extensible_16k_mono_s16() -> WAVEFORMATEXTENSIBLE {
     }
 }
 
+/// Lo que aguanta WASAPI sin que nadie lea, en unidades de 100 ns: 2 s. Con 0
+/// elige el mínimo (unos 20 ms) y un equipo ocupado transcribiendo pierde voz.
+/// No añade retraso: se lee en cuanto llega.
+const BUFFER: i64 = 20_000_000;
+
 /// Captura ya arrancada y su formato. WASAPI remuestrea el micrófono a
 /// 16 kHz mono s16. El loopback conserva el formato de la salida.
 struct TrackStream {
@@ -304,12 +309,12 @@ fn stream_source(source: &Source) -> Result<TrackStream> {
             let (client, device) = activate_device(eCapture, uid.as_deref()).context("Activar el micrófono")?;
             let format = extensible_16k_mono_s16();
             // SAFETY: firma COM de IAudioClient::Initialize. AUTOCONVERTPCM pide al
-            // motor que convierta al formato dado; sin RPC hnsPeriodicity debe ser 0.
+            // motor que convierta al formato dado; en modo compartido hnsPeriodicity debe ser 0.
             unsafe {
                 client.Initialize(
                     AUDCLNT_SHAREMODE_SHARED,
                     AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
-                    0,
+                    BUFFER,
                     0,
                     std::ptr::addr_of!(format).cast(),
                     None,
@@ -378,7 +383,7 @@ fn stream_source(source: &Source) -> Result<TrackStream> {
             // es obligatorio con el dispositivo virtual: sin él, Initialize devuelve
             // AUDCLNT_E_INVALID_STREAM_FLAG (0x88890021, medido en esta máquina).
             let initialized = supported.then(|| unsafe {
-                client.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, 0, 0, mix_ptr, None)
+                client.Initialize(AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK, BUFFER, 0, mix_ptr, None)
             });
             // SAFETY: el formato de GetMixFormat se libera con CoTaskMemFree
             // tras Initialize, o directamente si se rechazó el formato.
@@ -433,10 +438,8 @@ fn track_loop(
     changed: &mut dyn FnMut(&TrackStream) -> Option<&'static str>,
 ) -> Result<LoopEnd> {
     let (paused, stop) = (&controls.paused, &controls.stop);
-    // Sondeo cada 5 ms, medido en el experimento T14: el buffer compartido da
-    // varios cientos de ms de margen y este ciclo drena todo lo pendiente en
-    // cada vuelta, así que no hay overrun por sondeo. `SetEventHandle` queda
-    // como mejora pendiente: no cambia nada observable del protocolo.
+    // Sondeo cada 5 ms: el ciclo drena todo lo pendiente en cada vuelta y BUFFER
+    // da margen de sobra si el sistema no nos despierta a tiempo.
     let poll = Duration::from_millis(5);
     // Parada: plazo máximo para drenar lo que queda en el buffer compartido
     // de WASAPI (mac drena hasta GetNextPacketSize()==0). Acotado porque si
@@ -446,6 +449,8 @@ fn track_loop(
     let mut packet_bytes: Vec<u8> = Vec::new();
     let mut resampler = Resampler::default();
     let mut discontinuities = 0u64;
+    // El micrófono ha perdido audio y aún no se ha compensado.
+    let mut mic_gap = false;
     let mut was_paused = paused.load(Ordering::Relaxed);
     let mut drain_deadline: Option<Instant> = None;
     let mut end = LoopEnd::Stopped;
@@ -486,10 +491,13 @@ fn track_loop(
             if drain_deadline.is_some() {
                 break; // drenado completo: nada pendiente en el buffer
             }
-            // El micrófono entrega siempre; el loopback, solo si suena algo.
-            if !stream.direct && !paused_now {
+            // El loopback solo entrega si suena algo. El micrófono entrega siempre,
+            // salvo que pierda audio: sin rellenarlo, lo que dices después se
+            // adelantaría respecto a los demás.
+            if (!stream.direct || mic_gap) && !paused_now {
                 let missing = clock.missing(Instant::now());
                 if missing > 0 {
+                    mic_gap = false;
                     clock.sent(missing);
                     if !io.push(&vec![0; missing]) {
                         break;
@@ -515,10 +523,14 @@ fn track_loop(
         }
         if flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY.0 as u32 != 0 {
             discontinuities += 1;
-            eprintln!(
-                "acta-win: pista {}: discontinuidad WASAPI ({discontinuities} en total)",
-                track_label(io.track)
-            );
+            mic_gap = stream.direct;
+            // La primera, la segunda, la cuarta…: un equipo saturado da miles.
+            if discontinuities.is_power_of_two() {
+                eprintln!(
+                    "acta-win: pista {}: discontinuidad WASAPI ({discontinuities} en total)",
+                    track_label(io.track)
+                );
+            }
         }
         if paused_now {
             continue; // drenado y tirado: la pausa no emite audio
