@@ -281,8 +281,7 @@ export function BuiltInModels({ state, inUse = null, verb = "Usar", onUse, recom
         ))}
       </ul>
       <p className="group-foot">
-        {say("Opcional. acta descarga el modelo una vez (se puede pausar y reanudar) y lo ejecuta en tu Mac con llama.cpp: sin Ollama, sin cuenta y sin conexión. Ni el audio ni el texto de la reunión salen del equipo. Se")}
-        carga en memoria solo mientras se usa.
+        {say("Opcional. acta descarga el modelo una vez (se puede pausar y reanudar) y lo ejecuta en tu Mac con llama.cpp: sin Ollama, sin cuenta y sin conexión. Ni el audio ni el texto de la reunión salen del equipo. Se carga en memoria solo mientras se usa.")}
       </p>
     </div>
   );

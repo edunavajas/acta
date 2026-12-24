@@ -1,4 +1,4 @@
-import { AudioLines, Check, CircleAlert, Command, Download, Lock, MenuSquare, MessageCircle, Mic, RotateCw, Sparkles } from "lucide-react";
+import { AudioLines, Check, CircleAlert, Command, Download, Lock, MenuSquare, MessageCircle, Mic, RotateCw, Search, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ModelDownload, ModelStatus, PermissionKind, PermissionState, Settings } from "../../api";
 import { ActaMark } from "../../shared/brand/ActaMark";
@@ -249,7 +249,7 @@ export interface SummaryLine {
 
 const TIPS = [
   { icon: <MenuSquare size={17} strokeWidth={1.9} aria-hidden />, text: say("acta vive en la barra de menús: cerrar la ventana no la apaga.") },
-  { icon: <Command size={17} strokeWidth={1.9} aria-hidden />, text: say("Pulsa ⌘K para buscar cualquier reunión o frase.") },
+  { icon: OS === "macos" ? <Command size={17} strokeWidth={1.9} aria-hidden /> : <Search size={17} strokeWidth={1.9} aria-hidden />, text: say("Pulsa ⌘K para buscar cualquier reunión o frase.") },
   { icon: <MessageCircle size={17} strokeWidth={1.9} aria-hidden />, text: "En «Preguntar» puedes hablar con todas tus reuniones a la vez." },
 ];
 
