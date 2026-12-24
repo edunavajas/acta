@@ -105,6 +105,10 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(
+        not(target_os = "macos"),
+        ignore = "fuera de macOS el silencio no es un permiso denegado"
+    )]
     fn denied_system_audio_permission_shows_up_as_all_zeros() {
         let t0 = UnixMs(0);
         let mut w = Watchdog::new(HealthConfig::default(), 30, &Track::ALL, t0);

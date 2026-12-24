@@ -764,10 +764,13 @@ async fn real_silence_frames_of_zeros_never_trigger_a_rearm() {
         sys_seq += 20;
         tokio::time::sleep(Duration::from_millis(40)).await;
     }
-    wait_for(&mut rx, |e| {
-        matches!(e, SupervisorEvent::Health(w) if w.issue == HealthIssue::TrackAllZeros { track: Track::System } && !w.cleared)
-    })
-    .await;
+    // Solo en macOS los ceros apuntan enseguida al permiso.
+    if cfg!(target_os = "macos") {
+        wait_for(&mut rx, |e| {
+            matches!(e, SupervisorEvent::Health(w) if w.issue == HealthIssue::TrackAllZeros { track: Track::System } && !w.cleared)
+        })
+        .await;
+    }
     for _ in 0..30 {
         rig.clock.advance_ms(2_000);
         rig.audio.frames(Track::Mic, mic_seq, 20, 1_000);

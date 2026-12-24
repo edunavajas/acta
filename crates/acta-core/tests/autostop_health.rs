@@ -169,8 +169,9 @@ fn hcfg() -> HealthConfig {
     }
 }
 
+/// Con las reglas de macOS (ceros exactos = permiso denegado).
 fn monitor() -> HealthMonitor {
-    HealthMonitor::new(hcfg(), 30, &Track::ALL, T0)
+    HealthMonitor::new(hcfg(), 30, &Track::ALL, T0).with_zeros_meaning_denied(true)
 }
 
 fn feed(m: &mut HealthMonitor, track: Track, all_zero: bool, at: UnixMs) {
@@ -215,6 +216,47 @@ fn all_zero_frames_for_ten_seconds_raise_all_zeros_and_clear_on_signal() {
             == HealthIssue::TrackAllZeros {
                 track: Track::System
             }));
+}
+
+/// Real (24-dic-2026, Windows 11): con todos callados salía «probablemente falta
+/// el permiso de audio», un permiso que en Windows no existe.
+#[test]
+fn outside_macos_a_quiet_call_is_not_a_problem() {
+    let mut m = monitor().with_zeros_meaning_denied(false);
+    feed(&mut m, Track::System, false, T0);
+    for i in 1..3_000 {
+        let at = T0.plus_ms(i * 100);
+        feed(&mut m, Track::Mic, false, at);
+        feed(&mut m, Track::System, true, at);
+        m.on_segment_finalized(Track::Mic, at);
+        m.on_segment_finalized(Track::System, at);
+    }
+    assert!(raised(&m.tick(T0.plus_ms(299_900), None)).is_empty());
+}
+
+/// Pero si no ha sonado ni una vez, se dice; y se quita en cuanto suena.
+#[test]
+fn outside_macos_a_call_never_heard_warns_after_a_minute() {
+    let mut m = monitor().with_zeros_meaning_denied(false);
+    let never = HealthIssue::TrackAllZeros {
+        track: Track::System,
+    };
+    for i in 0..620 {
+        let at = T0.plus_ms(i * 100);
+        feed(&mut m, Track::Mic, false, at);
+        feed(&mut m, Track::System, true, at);
+        m.on_segment_finalized(Track::Mic, at);
+        m.on_segment_finalized(Track::System, at);
+        if i == 590 {
+            assert!(raised(&m.tick(at, None)).is_empty());
+        }
+    }
+    let w = m.tick(T0.plus_ms(61_900), None);
+    assert_eq!(raised(&w), vec![&never]);
+    assert!(!w[0].message.contains("permiso"), "{}", w[0].message);
+    feed(&mut m, Track::System, false, T0.plus_ms(62_000));
+    let w = m.tick(T0.plus_ms(62_100), None);
+    assert!(w.iter().any(|w| w.cleared && w.issue == never));
 }
 
 #[test]
