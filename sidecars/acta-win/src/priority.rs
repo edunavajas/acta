@@ -3,6 +3,8 @@
 //! misma prioridad, el hilo que lo recoge llegaba tarde y se perdía hasta un
 //! tercio de la voz de los demás (medido en Windows 11 con 6 núcleos).
 
+#![allow(unsafe_code)]
+
 use windows::Win32::System::Threading::{
     BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcess, GetCurrentThread, SetPriorityClass, SetThreadPriority,
     THREAD_PRIORITY_TIME_CRITICAL,

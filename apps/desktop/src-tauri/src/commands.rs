@@ -16,7 +16,7 @@ use acta_core::screen::Capture;
 use acta_core::settings::Settings;
 use acta_core::time::MediaMs;
 use acta_core::transcription::VoiceprintSummary;
-use auto_launch::{AutoLaunch, AutoLaunchBuilder, MacOSLaunchMode};
+use auto_launch::{AutoLaunch, AutoLaunchBuilder, MacOSLaunchMode, WindowsEnableMode};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -173,9 +173,25 @@ pub async fn main_window_show(app: AppHandle, meeting_id: Option<MeetingId>) -> 
 
 /// Ítem de inicio de la propia app (SMAppService): macOS lo enseña como «acta» y
 /// el usuario lo puede apagar en Ajustes del Sistema, así que el estado se lee siempre de ahí.
+///
+/// En Windows es una entrada de inicio del usuario («acta», la misma que borra el
+/// desinstalador), que también se apaga desde Configuración › Aplicaciones › Inicio.
 fn login_item() -> ApiResult<AutoLaunch> {
-    AutoLaunchBuilder::new().set_macos_launch_mode(MacOSLaunchMode::SMAppService).build().map_err(internal)
+    let mut item = AutoLaunchBuilder::new();
+    item.set_macos_launch_mode(MacOSLaunchMode::SMAppService);
+    if cfg!(windows) {
+        let exe = std::env::current_exe().map_err(internal)?;
+        // Entre comillas: la carpeta del usuario suele llevar espacios.
+        item.set_app_name("acta")
+            .set_app_path(&format!("\"{}\"", exe.display()))
+            .set_windows_enable_mode(WindowsEnableMode::CurrentUser)
+            .set_args(&[AT_LOGIN]);
+    }
+    item.build().map_err(internal)
 }
+
+/// Con este argumento la abre Windows al iniciar sesión: se queda en la bandeja.
+pub const AT_LOGIN: &str = "--al-iniciar-sesion";
 
 #[tauri::command]
 pub async fn launch_at_login_get() -> ApiResult<bool> {

@@ -75,14 +75,17 @@ fn the_installer_puts_the_visual_c_libraries_next_to_the_app() {
     }
 }
 
-/// Linux comparte ventanas y scope con Windows: solo cambian los paquetes y que
-/// en Windows un clic en la pastilla no quita el foco a la app de la reunión.
+/// Linux comparte ventanas y scope con Windows: solo cambian los paquetes, que en
+/// Windows un clic en la pastilla no quita el foco a la app de la reunión y que la
+/// ventana principal nace oculta (al iniciar sesión se queda en la bandeja).
 #[test]
 fn linux_uses_the_same_windows_and_scope_with_its_own_packages() {
     let linux: Value = serde_json::from_str(LINUX_CONF).expect("tauri.linux.conf.json no es JSON válido");
     let mut windows = conf()["app"].clone();
     let focusable = windows["windows"][1].as_object_mut().expect("overlay").remove("focusable");
     assert_eq!(focusable, Some(Value::Bool(false)));
+    let visible = windows["windows"][0].as_object_mut().expect("main").remove("visible");
+    assert_eq!(visible, Some(Value::Bool(false)));
     assert_eq!(linux["app"], windows);
     assert_eq!(linux["bundle"]["targets"], serde_json::json!(["deb", "appimage"]));
     assert!(linux["bundle"]["linux"]["deb"]["depends"].to_string().contains("libpipewire-0.3-0"));

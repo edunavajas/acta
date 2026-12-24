@@ -220,7 +220,14 @@ pub fn run() {
                 std::process::exit(0);
             }
             #[cfg(windows)]
-            fit::install(&handle);
+            {
+                // La ventana nace oculta: así no se ve cambiar de tamaño ni aparece
+                // sola al encender el equipo.
+                fit::install(&handle);
+                if !std::env::args().any(|a| a == commands::AT_LOGIN) {
+                    commands::show_main(&handle, None)?;
+                }
+            }
             let core: Core = Arc::new(tauri::async_runtime::block_on(build_core(layout.clone(), handle.clone()))?);
             app.manage(core.clone());
             #[cfg(target_os = "macos")]
