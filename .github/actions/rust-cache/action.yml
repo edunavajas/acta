@@ -1,0 +1,14 @@
+name: Caché de Rust
+description: >-
+  La caché de Rust, sin las bibliotecas de sherpa-onnx. Su build.rs las deja en target/sherpa-onnx-prebuilt,
+  la caché borra esos ficheros al guardar y cargo cree que siguen ahí: se bajan de nuevo en cada ejecución.
+runs:
+  using: composite
+  steps:
+    - uses: Swatinem/rust-cache@v2
+
+    - shell: bash
+      run: |
+        rm -rf target/sherpa-onnx-prebuilt
+        cargo clean -p sherpa-onnx-sys
+        cargo clean -p sherpa-onnx-sys --release

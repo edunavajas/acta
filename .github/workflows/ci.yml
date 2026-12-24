@@ -79,7 +79,7 @@ jobs:
         with:
           components: clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/rust-cache
 
       - uses: pnpm/action-setup@v4
         with:
@@ -148,7 +148,7 @@ jobs:
         with:
           components: clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/rust-cache
 
       - uses: pnpm/action-setup@v4
         with:
@@ -212,7 +212,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/rust-cache
 
       - uses: pnpm/action-setup@v4
         with:
@@ -249,7 +249,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/rust-cache
 
       - uses: pnpm/action-setup@v4
         with:
