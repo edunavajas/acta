@@ -574,6 +574,7 @@ const DEVICE_CHECK: Duration = Duration::from_secs(1);
 const REOPEN_LIMIT: Duration = Duration::from_secs(20);
 
 fn track_main(track: TrackName, mic: Source, io: &TrackIo, shared: &Shared) {
+    crate::priority::urgent();
     let current = || match track {
         TrackName::Mic => mic.clone(),
         TrackName::System => acta_sidecar_kit::lock(&shared.system).clone().unwrap_or(Source::RenderLoopback),

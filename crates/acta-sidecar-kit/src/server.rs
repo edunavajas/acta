@@ -20,9 +20,10 @@ fn write_loop(rx: Receiver<Outgoing>, mut out: impl Write) {
     }
 }
 
-/// Atiende el protocolo por stdin y stdout hasta `shutdown` o EOF.
-pub fn run<L: TrackLauncher>(launcher: L, services: Box<dyn Services>) -> ExitCode {
-    let code = serve(std::io::stdin().lock(), std::io::stdout(), launcher, services);
+/// Atiende el protocolo por stdin y stdout hasta `shutdown` o EOF. `urgent` se
+/// llama en el hilo que entrega el audio, por si el sistema deja darle prioridad.
+pub fn run<L: TrackLauncher>(launcher: L, services: Box<dyn Services>, urgent: fn()) -> ExitCode {
+    let code = serve(std::io::stdin().lock(), std::io::stdout(), launcher, services, urgent);
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }
 
@@ -31,9 +32,13 @@ fn serve<L: TrackLauncher>(
     output: impl Write + Send + 'static,
     launcher: L,
     services: Box<dyn Services>,
+    urgent: fn(),
 ) -> i32 {
     let (tx, rx) = sync_channel(CHANNEL_CAPACITY);
-    let writer = std::thread::Builder::new().name("stdout".into()).spawn(move || write_loop(rx, output));
+    let writer = std::thread::Builder::new().name("stdout".into()).spawn(move || {
+        urgent();
+        write_loop(rx, output);
+    });
     let mut session = Session::new(tx, launcher).with_services(services);
     let mut outcome = Outcome::Continue;
     let mut aborted = false;

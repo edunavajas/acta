@@ -14,6 +14,8 @@ mod devices;
 #[cfg(windows)]
 mod platform;
 #[cfg(windows)]
+mod priority;
+#[cfg(windows)]
 mod processes;
 #[cfg(windows)]
 mod screen;
@@ -26,9 +28,10 @@ use std::process::ExitCode;
 fn main() -> ExitCode {
     use std::sync::Arc;
     platform::use_physical_pixels();
+    priority::yield_to_the_meeting();
     let platform = Arc::new(platform::WinPlatform);
     let services = acta_sidecar_kit::services::KitServices::new(platform, acta_sidecar_kit::speech::default_engine());
-    acta_sidecar_kit::server::run(capture::WinLauncher, Box::new(services))
+    acta_sidecar_kit::server::run(capture::WinLauncher, Box::new(services), priority::urgent)
 }
 
 /// Solo funciona en Windows; fuera, el binario existe para que el workspace

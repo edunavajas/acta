@@ -29,7 +29,7 @@ fn main() -> ExitCode {
     use std::sync::Arc;
     let platform = Arc::new(platform::LinuxPlatform);
     let services = acta_sidecar_kit::services::KitServices::new(platform, acta_sidecar_kit::speech::default_engine());
-    acta_sidecar_kit::server::run(capture::LinuxLauncher, Box::new(services))
+    acta_sidecar_kit::server::run(capture::LinuxLauncher, Box::new(services), || {})
 }
 
 /// Solo funciona en Linux; fuera, el binario existe para que el workspace

@@ -198,7 +198,7 @@ impl LlamaSupervisor {
         };
         let mut cmd = Command::new(&spec.binary);
         cmd.args(server_args(spec, port)).args(extra).kill_on_drop(true).stdin(Stdio::null()).stdout(out).stderr(err);
-        crate::process::hide_console(&mut cmd);
+        crate::process::run_in_background(&mut cmd);
         // Las dylib van junto al binario; el cwd no importa pero que no sea el del usuario.
         if let Some(dir) = spec.binary.parent() {
             cmd.current_dir(dir);
