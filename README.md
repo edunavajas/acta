@@ -9,11 +9,11 @@
 
 <p align="center">
   <strong>Tú atiendes la reunión. acta escribe el acta.</strong><br>
-  Grabador de reuniones para Mac que transcribe en tu máquina y te devuelve el resumen, las decisiones y <em>tus</em> tareas.
+  Grabador de reuniones para Mac y Windows que transcribe en tu máquina y te devuelve el resumen, las decisiones y <em>tus</em> tareas.
 </p>
 
 <p align="center">
-  macOS 14.2+ · Apple Silicon · Tauri v2 (Rust + React) · sin cuenta, sin servidor propio
+  macOS 14.2+ (Apple Silicon) · Windows 11 (x64) · Tauri v2 (Rust + React) · sin cuenta, sin servidor propio
 </p>
 
 <p align="center">
@@ -37,8 +37,8 @@
 Muchas herramientas de actas de reunión mandan el audio a la nube de otra empresa. acta hace lo contrario:
 
 - **Graba dos pistas separadas**: tu micrófono y el audio del sistema (los demás). Así sabe qué dijiste tú sin adivinar, y solo hay que diferenciar a los otros.
-- **Es a prueba de cierres inesperados**: el audio se escribe por segmentos mientras graba. Si la app o el Mac mueren, la reunión se recupera al volver a abrir.
-- **Transcribe y separa hablantes en tu Mac**, con modelos que corren en el Neural Engine. El audio no sale de tu disco.
+- **Es a prueba de cierres inesperados**: el audio se escribe por segmentos mientras graba. Si la app o el ordenador mueren, la reunión se recupera al volver a abrir.
+- **Transcribe y separa hablantes en tu equipo**: en el Mac, con el Neural Engine; en Windows, con el procesador. El audio no sale de tu disco.
 - **Redacta el acta con el modelo que elijas**: uno local (nada sale de tu máquina) o uno en la nube con tu propia clave.
 
 ## Qué hace
@@ -53,17 +53,27 @@ Muchas herramientas de actas de reunión mandan el audio a la nube de otra empre
 | **Grupos** | Agrupa reuniones a mano o deja que acta te sugiera grupos parecidos. |
 | **Chat y búsqueda** | Pregunta sobre una reunión o sobre un grupo entero; búsqueda por texto y semántica en local. |
 
-## Privacidad: qué sale de tu Mac y qué no
+## Privacidad: qué sale de tu equipo y qué no
 
-| Dato | ¿Sale de tu Mac? |
+| Dato | ¿Sale de tu equipo? |
 |---|---|
-| Audio | **No.** Se queda en `~/Library/Application Support/acta`. |
+| Audio | **No.** Se queda en `~/Library/Application Support/acta` (Mac) o en `%APPDATA%\acta` (Windows). |
 | Transcripción y separación de hablantes | **No.** Se hacen en local. |
 | Texto de la transcripción (para redactar el acta y el chat) | **Depende del proveedor.** Con un modelo local (modelo integrado, Ollama, LM Studio) no sale. Con Anthropic, OpenAI, OpenRouter u otro servicio en la nube, el texto se envía a ese servicio. |
 | Descarga de modelos | Sí, la primera vez (modelos de voz, de búsqueda y el modelo local integrado, si lo usas). Después, la transcripción funciona sin conexión. |
 | Consulta de versión nueva | Solo el número de versión publica de GitHub (`/releases/latest`), una vez al día. No envía nada de tus reuniones; GitHub ve tu IP y la versión de acta. Se apaga en Acerca de → «Avisarme cuando haya una versión nueva». |
 
-## Instalación
+## Instalación en Windows
+
+1. Baja `acta-<versión>-windows-x64-setup.exe` de la [última release](https://github.com/edunavajas/acta/releases/latest) y ábrelo.
+2. El instalador no está firmado, así que Windows avisa con «Windows protegió su PC». Pulsa **Más información** y luego **Ejecutar de todas formas**.
+3. Se instala solo para tu usuario, sin permisos de administrador. acta te guía en el resto.
+
+Para actualizar, cierra acta, baja el instalador nuevo y ábrelo: tus reuniones y ajustes se quedan como están.
+
+Probado en Windows 11. Lo que Windows no permite (por ejemplo, separar dos apps que suenan a la vez) está en Ajustes › Permisos.
+
+## Instalación en Mac
 
 ### Homebrew (recomendado)
 
@@ -128,7 +138,7 @@ Detalle del script, permisos y por qué no se firma: [docs/03-instalacion.md](do
 
 ## Primer arranque
 
-1. **Concede los permisos** cuando macOS los pida: micrófono y audio del sistema. La **Accesibilidad** (nombres de Teams) se concede a mano en Ajustes del Sistema.
+1. **Concede los permisos** cuando macOS los pida: micrófono y audio del sistema. La **Accesibilidad** (nombres de Teams) se concede a mano en Ajustes del Sistema. En Windows solo hace falta el micrófono, y suele estar ya permitido.
 2. **Descarga los modelos** en Ajustes › Modelos (voz, separación de hablantes y detección de voz).
 3. **Elige quién redacta el acta** en Ajustes › Proveedores:
    - modelo local integrado, [Ollama](https://ollama.com) o [LM Studio](https://lmstudio.ai), para no enviar nada fuera;
@@ -147,6 +157,7 @@ Arquitectura hexagonal en Rust: el dominio no hace E/S y todo lo que toca el sis
 | `crates/acta-llm` | Proveedores de LLM, generación del acta y chat |
 | `crates/acta-mac-bridge` | Cliente Rust del sidecar Swift |
 | `sidecars/acta-mac` | Sidecar Swift: captura de audio, micrófono, Accessibility, ScreenCaptureKit, FluidAudio |
+| `sidecars/acta-win`, `sidecars/acta-linux` | Lo mismo en Rust para Windows y Linux, con sherpa-onnx para la voz |
 | `apps/desktop` | App Tauri v2 (React + TypeScript): ventana principal y pastilla flotante |
 
 Para comprobar que todo compila y pasa los tests:
@@ -169,9 +180,9 @@ Lanza los guards, `cargo check`, clippy, los tests de Rust, `swift build`, `tsc`
 
 ## Estado
 
-Versión **0.1.5**, en desarrollo. La versión distribuida es para macOS.
+Versión **0.2.0**, en desarrollo. Se publica para macOS y Windows.
 
-En Windows y Linux ya se detectan reuniones, se graba el micrófono y las apps en pistas separadas, se transcribe en local, se separan voces y se guardan capturas. El CI crea el instalador NSIS, el AppImage y el `.deb` (x86-64, Ubuntu 24.04 o equivalente en adelante), sin firmar, y todavía no se publican. Cada sistema tiene sus límites (sobre todo Wayland): están en [la arquitectura](docs/01-arquitectura.md#lo-que-windows-y-linux-no-permiten) y en Ajustes → Permisos.
+En Linux ya se detectan reuniones, se graba el micrófono y las apps en pistas separadas, se transcribe en local, se separan voces y se guardan capturas. El CI crea el AppImage y el `.deb` (x86-64, Ubuntu 24.04 o equivalente en adelante), pero todavía no se publican: falta probarlos en un escritorio de verdad. Cada sistema tiene sus límites (sobre todo Wayland): están en [la arquitectura](docs/01-arquitectura.md#lo-que-windows-y-linux-no-permiten) y en Ajustes → Permisos.
 
 ## Licencia
 

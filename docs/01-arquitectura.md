@@ -99,7 +99,7 @@ La interfaz dice lo mismo en Ajustes → Permisos (`apps/desktop/src/shared/os.t
 | Ocultar la pastilla en las capturas | Sí | No en pantalla completa | Ni X11 ni Wayland permiten excluir una ventana |
 | Seguir en marcha con la ventana cerrada | Sí | Solo si el escritorio tiene bandeja; si no, cerrar la ventana cierra acta (grabando, la minimiza) | GNOME no enseña iconos de bandeja sin una extensión |
 | Calendario para titular | No | No | No hay un calendario común a las apps de escritorio |
-| Modelo de IA integrado | No | No | El motor que se descarga (llama.cpp) está fijado para macOS; se usa Ollama o LM Studio |
+| Modelo de IA integrado | Sí (llama.cpp con Vulkan o, si no hay, con el procesador) | No | El motor que se descarga (llama.cpp) está fijado para macOS y Windows; en Linux se usa Ollama o LM Studio |
 
 ### Los sidecars en Rust
 

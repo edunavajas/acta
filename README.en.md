@@ -9,11 +9,11 @@
 
 <p align="center">
   <strong>You attend the meeting. acta writes the minutes.</strong><br>
-  A meeting recorder for Mac that transcribes on your machine and hands back the summary, the decisions and <em>your</em> tasks.
+  A meeting recorder for Mac and Windows that transcribes on your machine and hands back the summary, the decisions and <em>your</em> tasks.
 </p>
 
 <p align="center">
-  macOS 14.2+ · Apple Silicon · Tauri v2 (Rust + React) · no account, no server of our own
+  macOS 14.2+ (Apple Silicon) · Windows 11 (x64) · Tauri v2 (Rust + React) · no account, no server of our own
 </p>
 
 <p align="center">
@@ -37,8 +37,8 @@
 Many meeting-minutes tools send your audio to some other company's cloud. acta does the opposite:
 
 - **Records two separate tracks**: your microphone and the system audio (everyone else). It knows what you said without guessing, and only the others need to be told apart.
-- **Survives unexpected shutdowns**: audio is written in segments while recording. If the app or the Mac dies, the meeting is recovered the next time you open it.
-- **Transcribes and separates speakers on your Mac**, with models that run on the Neural Engine. The audio never leaves your disk.
+- **Survives unexpected shutdowns**: audio is written in segments while recording. If the app or the computer dies, the meeting is recovered the next time you open it.
+- **Transcribes and separates speakers on your computer**: on the Neural Engine on a Mac, on the processor on Windows. The audio never leaves your disk.
 - **Writes the minutes with the model you choose**: a local one (nothing leaves your machine) or a cloud one with your own key.
 
 ## What it does
@@ -53,17 +53,27 @@ Many meeting-minutes tools send your audio to some other company's cloud. acta d
 | **Groups** | Group meetings by hand, or let acta suggest similar ones. |
 | **Chat and search** | Ask about one meeting or a whole group; text and semantic search, all local. |
 
-## Privacy: what leaves your Mac and what doesn't
+## Privacy: what leaves your computer and what doesn't
 
-| Data | Does it leave your Mac? |
+| Data | Does it leave your computer? |
 |---|---|
-| Audio | **No.** It stays in `~/Library/Application Support/acta`. |
+| Audio | **No.** It stays in `~/Library/Application Support/acta` (Mac) or `%APPDATA%\acta` (Windows). |
 | Transcription and speaker separation | **No.** Both run locally. |
 | Transcript text (to write the minutes and for chat) | **It depends on the provider.** With a local model (built-in model, Ollama, LM Studio) it doesn't leave. With Anthropic, OpenAI, OpenRouter or another cloud service, the text is sent to that service. |
 | Model downloads | Yes, the first time (speech models, search models and the built-in local model, if you use it). After that, transcription works offline. |
 | New-version check | Only GitHub’s public latest release tag (`/releases/latest`), once a day. Nothing from your meetings is sent; GitHub sees your IP and acta’s version. Turn it off in About → “Notify me when there’s a new version”. |
 
-## Installation
+## Installing on Windows
+
+1. Download `acta-<version>-windows-x64-setup.exe` from the [latest release](https://github.com/edunavajas/acta/releases/latest) and open it.
+2. The installer isn't signed, so Windows shows "Windows protected your PC". Click **More info**, then **Run anyway**.
+3. It installs for your user only, no administrator rights needed. acta guides you through the rest.
+
+To update, close acta, download the new installer and open it: your meetings and settings stay as they are.
+
+Tested on Windows 11. What Windows doesn't allow (such as separating two apps that play sound at the same time) is listed in Settings › Permissions.
+
+## Installing on a Mac
 
 ### Homebrew (recommended)
 
@@ -128,7 +138,7 @@ Script details, permissions and why it isn't signed: [docs/03-instalacion.md](do
 
 ## First launch
 
-1. **Grant the permissions** when macOS asks: microphone and system audio. **Accessibility** (Teams names) is granted by hand in System Settings.
+1. **Grant the permissions** when macOS asks: microphone and system audio. **Accessibility** (Teams names) is granted by hand in System Settings. On Windows only the microphone is needed, and it is usually allowed already.
 2. **Download the models** in Settings › Models (speech, speaker separation and voice detection).
 3. **Choose who writes the minutes** in Settings › Providers:
    - the built-in local model, [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), to send nothing out;
@@ -171,9 +181,9 @@ All of these are in Spanish.
 
 ## Status
 
-Version **0.1.5**, under development. The distributed app is for macOS.
+Version **0.2.0**, under development. Published for macOS and Windows.
 
-On Windows and Linux acta already detects meetings, records the microphone and the apps on separate tracks, transcribes locally, separates voices and saves screenshots. CI builds the NSIS installer, the AppImage and the `.deb` (x86-64, Ubuntu 24.04 or equivalent and later), unsigned and not published yet. Each system has its limits (Wayland above all): see [the architecture notes](docs/01-arquitectura.md#lo-que-windows-y-linux-no-permiten) and Settings → Permissions.
+On Linux acta already detects meetings, records the microphone and the apps on separate tracks, transcribes locally, separates voices and saves screenshots. CI builds the AppImage and the `.deb` (x86-64, Ubuntu 24.04 or equivalent and later), but they aren't published yet: they still need testing on a real desktop. Each system has its limits (Wayland above all): see [the architecture notes](docs/01-arquitectura.md#lo-que-windows-y-linux-no-permiten) and Settings → Permissions.
 
 ## License
 

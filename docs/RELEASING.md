@@ -1,6 +1,6 @@
 # Publicar una release de acta
 
-acta se publica como un `.zip` con `acta.app`, **con firma propia (certificado autofirmado) y sin notarizar**, en una GitHub Release, y un cask de Homebrew en un tap propio apunta a ese zip. Todo lo hace `.github/workflows/release.yml` al empujar un tag.
+acta se publica en una GitHub Release: un `.zip` con `acta.app`, **con firma propia (certificado autofirmado) y sin notarizar**, y un instalador de Windows **sin firmar**. Un cask de Homebrew en un tap propio apunta al zip. Todo lo hace `.github/workflows/release.yml` al empujar un tag.
 
 ## Una sola vez, antes de la primera release
 
@@ -21,7 +21,7 @@ No hace falta crear un repo aparte para Homebrew: este mismo repo es el tap (el 
    git push origin vX.Y.Z
    ```
 
-3. El workflow, en un runner macOS de GitHub:
+3. El workflow crea primero el instalador en un runner Windows de GitHub (`scripts/package-windows.sh`, ver [Windows](#windows)). Si falla, no se publica nada. Después, en un runner macOS:
    - falla si faltan los secretos de firma;
    - comprueba que el tag coincide con la versión de `tauri.conf.json`;
    - pasa `scripts/guards.sh`;
@@ -30,7 +30,7 @@ No hace falta crear un repo aparte para Homebrew: este mismo repo es el tap (el 
    - firma el bundle con el certificado de acta en un llavero temporal, que borra siempre;
    - verifica la firma y el requisito, crea `acta-X.Y.Z-macos-arm64.zip` y su `.sha256`, y repite la verificación sobre el zip descomprimido;
    - genera el cask (`packaging/homebrew/render-cask.sh`);
-   - publica la release con el zip, el hash y `acta.rb`;
+   - publica la release con el zip, el instalador de Windows, sus hashes y `acta.rb`;
    - hace commit del cask en `Casks/acta.rb` de `main` (con el `GITHUB_TOKEN` del workflow; si `main` tiene protección de rama que bloquea al bot, este paso falla y el cask se copia a mano desde la release).
 
 **Ensayo sin publicar:** Actions › *release* › *Run workflow*. Compila, firma y sube el zip como artefacto, pero no crea la release.
@@ -52,6 +52,14 @@ El sidecar `acta-mac` lleva su propio identificador, `com.edunavajas.acta.sideca
 - Sin hardened runtime: solo aporta con notarización, y obligaría a declarar entitlements para el micrófono.
 
 Para comprobar una copia: `codesign --verify --strict acta.app` y `codesign -d -r- acta.app`.
+
+## Windows
+
+`scripts/package-windows.sh` compila el sidecar y crea `acta_X.Y.Z_x64-setup.exe` (NSIS, por usuario, en inglés o español según el sistema). Lo usan `ci.yml`, que además lo instala y lo prueba, y `release.yml`.
+
+- **Bibliotecas de Visual C++.** Van junto a acta. Un Windows recién instalado no las trae y sin ellas acta ni se abre. Los runners de GitHub sí las tienen: por eso el script comprueba qué pide cada ejecutable y falla si falta alguna en el instalador.
+- **Sin firma.** Windows avisa con SmartScreen la primera vez (el README explica cómo seguir). Evitarlo exige un certificado de pago.
+- **Antes de publicar cambios del instalador o del arranque**, pruébalo en un Windows limpio, no solo en CI.
 
 ## Cómo instalan y actualizan los usuarios
 
