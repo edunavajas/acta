@@ -149,6 +149,8 @@ pub async fn overlay_set_expanded(app: AppHandle, expanded: bool) -> ApiResult<(
         None => crate::overlay::Rect { x: 0.0, y: 0.0, w: 1e5, h: 1e5 },
     };
     let (x, y) = crate::overlay::anchored_origin((pos.x, pos.y), (size.width, size.height), (w, h), screen);
+    // Junto a un borde, los botones de la pastilla abierta quedaban fuera.
+    let (x, y) = if cfg!(target_os = "macos") { (x, y) } else { crate::overlay::clamp_into((x, y), (w, h), screen) };
     win.set_size(tauri::LogicalSize::new(w, h)).map_err(internal)?;
     win.set_position(tauri::LogicalPosition::new(x, y)).map_err(internal)
 }
