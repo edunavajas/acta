@@ -17,6 +17,13 @@
 .processing { display: flex; align-items: center; gap: 8px; color: var(--fg-2); font-size: var(--t-small); font-weight: 500; }
 .processing-row .progress { width: 110px; flex: none; }
 .processing-step { color: var(--fg-3); font-size: var(--t-caption); }
+/* Portátil de Windows con la pantalla al 150 % (en macOS la ventana no baja de 900):
+   mientras se procesa, el estado va debajo del título en vez de aplastarlo. */
+@media (max-width: 899px) {
+  .m-row:has(.processing-row) { flex-wrap: wrap; }
+  .m-row:has(.processing-row) .m-row-main { flex-basis: 100%; padding-bottom: 6px; }
+  .m-row:has(.processing-row) .m-row-side { width: 100%; padding: 0 0 14px 74px; }
+}
 .processing-banner { padding: 10px 14px; border-radius: var(--r-card); background: var(--accent-softer); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 18%, transparent); color: var(--fg); }
 
 /* Aviso explicado (error de procesado). */
